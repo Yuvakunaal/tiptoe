@@ -4,26 +4,26 @@ status: approved
 
 # Design brief: Tiptoe
 
-For parents of toddlers aged 18 months to 3 years. You put something like medicine up high, but your child grows and learns to climb. "Your safe spot expires." Tiptoe shows how a toddler could climb to it.
+For parents of toddlers aged 18 months to 3 years. You put something up high, but your child grows and learns to climb. "Your safe spot expires." Tiptoe shows how a toddler could climb the room's own surfaces to it.
 
 ## The one spatial moment
-I drag the chair away, and the footprints find another way to the medicine box, by the toy box, walking in print by print on the floor and furniture.
+Footprints climb the room's own surfaces to where I hid something.
 
 The full journey:
-1. I pinch the thing I'm hiding (a medicine box on a 170 cm shelf).
-2. At 18 months the footprints stop short.
-3. I slide the age to 24 months: they go chair, counter, and a small handprint appears on the box.
-4. I drag the chair away: they find another way, by the toy box.
-5. I drag the toy box away too: the footprints sit down and fade, and it says "No route with the furniture you marked".
+1. I look around. Found surfaces glow briefly.
+2. I pinch a spot on any surface to hide the item there.
+3. I pick an age: 18, 24 or 36 months.
+4. Footprints walk the route, or it says "No route found in what you scanned".
+5. I pinch a step and choose "Move this away": it dims and the route updates within 2 s. I pinch it again to restore it.
 
 ## Why it belongs on glasses
-- Uses: draws in the world; leaves your body free.
-- Why it's better than the phone or laptop version: the route is drawn at real size on your own floor and furniture, seen whole from where you stand, and on real glasses you move the chair with your own hands. (default)
+- Uses: shares your view; draws in the world; leaves your body free.
+- Why it's better than the phone or laptop version: the route is drawn at real size on the surfaces around you, found as you look.
 
 ## Product or overlay
 - Type: overlay on the room.
-- What the real version would sense: nothing is recognised. I mark the furniture by hand.
-- Stand-in for the preview: labelled blocks for furniture already marked (chair 45 cm, toy box 45 cm, counter 95 cm), each with a small "marked" label. I drag the blocks from where I stand. On real glasses I'd move the chair by hand, mark its new spot, then step back.
+- What the real version would sense: level surfaces and their heights. It never recognises what an object is.
+- Stand-in for the preview: the room is a Lens Studio Preview room. Surfaces are found with World Query. Moving furniture is a pinch.
 
 ## Route rules
 These are my assumptions, not research facts.
@@ -35,59 +35,70 @@ These are my assumptions, not research facts.
 | 36 months | 50 cm | 112 cm |
 
 - Max gap between surfaces: 30 cm.
-- Fewest hops wins, then shortest.
-- Keep the current route while it still works.
+- Surfaces are separated by height AND connection. Same height means within 3 cm (default).
+- Patches under 20 x 20 cm are ignored.
+- Walls can hold an item but are never climbing steps.
+- The floor is the lowest large surface found (default).
+- Reach is measured up from where the child stands, and no more than 30 cm sideways, including from the floor (default).
+- Fewest hops wins, then shortest (default). The current route is kept while it still works (default).
+- **Within reach from the floor:** footprints walk straight to the item on the floor, a handprint appears on it, and the text reads "Within reach from the floor." No climb is shown. Changing the age rechecks it.
+- **No route:** the text reads "No route found in what you scanned". No partial climb is shown (default).
 
 ## Where things live
-- Where the user is looking during the main task: standing 3.3 m from the counter, facing it, looking about 12 degrees down. Assumed eye height 160 cm (default). The whole route, from the first floor print to the handprint on the box, is in view at once.
-- Room layout: the counter is 3.3 m in front of where the user starts and everything stays fixed in the room. Block positions are chosen so the journey above works under the route rules: the chair route and the toy box route each have gaps of 30 cm or less, and neither block in its moved-away spot offers a route. (default)
-- Medicine box: on a 170 cm shelf by the counter. 30 cm pinch area, with a slow glowing ring until pinched.
-- Footprints: glowing light-teal child footprints, 12 cm long, on the floor and furniture. The first floor print starts no more than 80 cm in front of the counter.
-- Handprint: small, on the box.
-- Age slider: 75 cm from the user, about 8 cm below eye level and 11 cm left of centre, over the empty wall between the counter and the shelf. 18 cm wide with three big stops (18, 24, 36 months), 6 cm apart. It doesn't follow the head.
-- Age tab: the shrunk slider, 10 cm (wide enough for its text), same spot, showing the current age (like "24 mo").
-- Text: one line at most, light colour. "Pinch what you're hiding" sits near the box. Later lines sit near the slider or route without covering them (default).
+- Where the user is looking during the main task: around their own height and below, at the hiding spot and the surfaces leading to it, from wherever they stand.
+- Surface glow: on each found level surface, about 1 s, once (default).
+- Item: a small glowing marker at the pinched spot, with a pinch area about 15 cm across (default).
+- Footprints: glowing light-teal child footprints, 12 cm long, on the floor and on the steps.
+- Handprint: small, on the item.
+- Age slider: three big stops, 18 cm wide, placed 75 cm in front of me and a little below eye level when I hide the item, then stays put (default).
+- "Move this away": one button just above the pinched step, facing me (default).
+- Moved-away surface: faint outline with "Moved away" (default).
+- Text: one line at most, light colour, near the item or the step it's about (default).
 
 ## Hands and input
-- Choose what to hide: pinch the box.
-- Change the age: pinch and drag the slider. Pinch the tab to reopen it.
-- Move furniture: drag the chair or toy box block.
+- Hide the item: pinch a spot on any surface.
+- Change the age: pinch and drag the slider (default).
+- Move furniture away: pinch a step in the current route, then pinch "Move this away".
+- Restore: pinch the moved-away surface.
+- Hide somewhere else: pinch the hidden item. It lifts and the text reads "Pinch a new spot." The next pinch on any surface hides it there. Until then, pinching the item again puts it back.
+- Any other surface does nothing when pinched. The surface holding the item can't be moved away.
+- Hiding on a moved-away surface restores that surface (default). Other moved-away surfaces stay moved away (default).
 - Targets are big and highlight when aimed at.
 - Voice (if any) and the button that does the same job: none.
 
 ## When things show
-- On opening: the room, the marked blocks, the box with its glowing ring, and "Pinch what you're hiding". No footprints, no slider, no menu, no tutorial screen.
-- After pinching the box: the ring turns solid, the line disappears, and the slider appears set to 18 months. 0.5 s later the first footprint lands, then one every 0.4 s with a soft tap from where each print lands.
-- At 18 months: they climb the chair, stop, and can't reach. The slider handle pulses and one line says "Now try 24 months".
-- Slider: 3 s after I let go it shrinks to the tab. The route recalculates when I release.
-- When furniture moves and the route changes: the old footprints fade, 1 s pause, then the new route walks in print by print with taps.
-- When the age changes: the old prints clear and the new route starts within 1 s, with no added pause.
-- No route: the footprints sit down and fade, and it says "No route with the furniture you marked".
-- If something needs attention out of view: when the start of a new route is outside the view, a small arrow at the edge points to it, one tap plays from that direction, and the footprints wait until I look there before walking. The same covers any print or the box falling outside the view.
+- On opening: "Look around, including the floor" (default). Each surface glows briefly when first found.
+- After the first look: "Pinch a spot to hide something" once the floor and one other surface are found (default).
+- After hiding: the slider appears at 18 months (default), then the footprints walk in one print every 0.4 s with a soft tap (default).
+- Scanning carries on quietly. If there is no route, a newly found surface rechecks it (default).
+- When the age or the surfaces change: the old prints fade and the new result starts.
+- Footprints always start on the floor inside my view. If the route is out of view, a small arrow points to it, with a tap from that direction, and the footprints wait until I look there (default).
+- If no floor is in view, the arrow points down and the walk starts when the floor comes into view (default).
 - Colours: light only.
 
 ## Done criteria
-Each one can be checked in Lens Studio's preview. The clock starts the moment I release the pinch. Five checks is the limit.
-1. Before I pinch the box there are no footprints and no slider. At 18 months no footprint reaches the box.
-2. I release the slider at 24 months: the first footprint appears within 1 s, and the handprint is on the box within 8 s.
-3. I release the chair more than 30 cm from the counter: the old prints fade, and within 2 s the first print of the toy box route appears. If that spot is outside my view, the arrow and tap come within 2 s instead, and the first print lands within 1 s of me looking there.
-4. I release the toy box away too: within 2 s the old prints are gone and "No route with the furniture you marked" is visible.
-5. Putting the chair back brings a route back.
+Each must pass in BOTH Sunlit Room and Colorful Home. Times start when I release the pinch. Test spots are picked in each room and written down (default).
+1. **Scan:** as I look around, level surfaces at different heights glow briefly, each within 2 s of being in view. There are no footprints or slider before I hide something.
+2. **Climb:** I hide the item on a spot that needs a climb. The first print appears within 1 s, the prints go up real surfaces, and a handprint appears on the item.
+3. **Age:** in each room, a written-down spot gives a different answer at 18 and at 36 months: no route against a route, or a climb against "Within reach from the floor". Real scanned heights are checked before the spot is picked. A flat surface is used if one gives this; if none does, I hide the item on a wall by pinching it.
+4. **Move and restore:** I pinch a step and "Move this away": it dims, and within 2 s the route updates. A different route or "No route found in what you scanned" both count. If the new route is out of view, an arrow points to it. Pinching the dimmed surface brings a route back within 2 s.
+5. **Hide again:** I pinch the item and it says "Pinch a new spot." Pinching the item again puts it back. Pinching it once more and then a high spot nothing reaches gives "No route found in what you scanned".
 
 ## Out of scope
 - Object recognition.
+- Actually detecting moved furniture.
 - A virtual child.
 - Hazard lists.
 - Saving.
-- More than one target.
-- Never say the room is "safe".
+- More than one item.
+- Never say "safe".
 
 ## Risks and open questions
-- The age, step, gap and reach rules are my assumptions, not research facts. The Lens shows a possible route; it can't show that none exists in real life.
-- The view fits with little to spare: at 3.3 m and 12 degrees down, the top edge is about 195 cm at the counter, and the floor comes into view about 2.7 m from the user. A different eye height or gaze changes this.
-- The route sits well past the usual 0.6 to 1.6 m comfort range, and 12 cm prints may look small from 3.3 m.
-- Polish, not a must-have: the slider shrinking to a tab.
-- Feel unproven without real glasses: pinching from 3.3 m, reading the route, comfort, and marking moved furniture by hand.
+- The age, step, gap and reach rules are my assumptions, not research facts.
+- Only what has been looked at is found. "No route found in what you scanned" does not mean there is none.
+- The spike missed some things (a TV bench and wall shelves in Colorful Home), and heights moved 1-3 cm between runs, so a surface near a limit can change the answer.
+- Either room might have few spots where moving one step changes the result.
+- Feel unproven without real glasses: scanning effort, pinching far surfaces, comfort, and how real surfaces scan.
 
 ## Build notes for CLAD
 - Build for SPECS so it runs and can be demonstrated in Lens Studio's preview. No SPECS device is available.
@@ -96,7 +107,8 @@ Each one can be checked in Lens Studio's preview. The clock starts the moment I 
 - Use real-world scale in centimeters. Keep content inside the user's view during the main task.
 - The display is additive: black renders as transparent. Don't rely on black or very dark content to be seen; keep text light and readable from where the user stands.
 - Get the basic flow working first, then add detail.
-- The preview camera starts 160 cm above the floor, 3.3 m from the counter, looking 12 degrees down.
+- Build fresh in this project. `~/specs/smoke-test/smoke-test/Assets/Scripts/RoomScan.ts` may be read to learn from, not copied.
+- Run every done criterion in both Sunlit Room and Colorful Home, and report each room separately.
 - Write LEAF scenarios for each done criterion, run them in preview, and report which pass. Say which criteria have no test.
 - Don't record, identify, or follow people.
 
