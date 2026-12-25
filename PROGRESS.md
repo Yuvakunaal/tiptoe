@@ -18,6 +18,7 @@ Implementation matches devpost/design-brief.md as far as Preview can show. main 
 ## Not verified
 - Anything on real glasses: pinching from 3.3 m, reading the route, comfort, sound.
 - Edge cases were checked from scene state, not by eye.
+- A fresh clone (Git LFS) opening on another machine (the clone I checked was on this Mac).
 
 ## Working with LEAF through MCP
 - The first run right after a recompile can hang; refresh the preview first.
