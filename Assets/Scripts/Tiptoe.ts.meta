@@ -1,0 +1,74 @@
+- !<AssetImportMetadata/2a5d301c-6b09-48d0-9cbe-e310aa78cb55>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 554dc7cd-ae4f-451a-83ab-078bcf384f69
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 554dc7cd-ae4f-451a-83ab-078bcf384f69
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 1888c822-7f72-475c-a21a-b9719071bbd6
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/1888c822-7f72-475c-a21a-b9719071bbd6>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: fff8c32c-4bdf-407b-a863-f146a457ad84
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    camera: false
+    chair: false
+    counter: false
+    flat: false
+    medicineBox: false
+    printRoot: false
+    shelf: false
+    sliderHost: false
+    tabHost: false
+    toyBox: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - camera: !<reference.Camera> 00000000-0000-0000-0000-000000000000
+      flat: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      counter: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      chair: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      toyBox: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      shelf: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      medicineBox: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      sliderHost: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      tabHost: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      printRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input Component.Camera camera
+    - // @input Asset.Material flat
+    - // @input SceneObject counter
+    - // @input SceneObject chair
+    - // @input SceneObject toyBox
+    - // @input SceneObject shelf
+    - // @input SceneObject medicineBox
+    - // @input SceneObject sliderHost
+    - // @input SceneObject tabHost
+    - // @input SceneObject printRoot

@@ -33,3 +33,6 @@ ls-live-instance.json.tmp
 
 # Duplicate skill copy; real files live in .claude/skills/
 .agents/
+
+# Added by Lens Studio (LEAF plugin)
+leaf_plugin_settings.json
