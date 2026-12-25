@@ -10,6 +10,11 @@ import {AgeTabScenario} from "./AgeTabScenario"
 import {NoRouteAt18Scenario} from "./NoRouteAt18Scenario"
 import {OutOfViewArrowScenario} from "./OutOfViewArrowScenario"
 import {MovingBlockScenario} from "./MovingBlockScenario"
+import {EdgePinchTwiceScenario} from "./EdgePinchTwiceScenario"
+import {EdgeQuickSliderScenario} from "./EdgeQuickSliderScenario"
+import {EdgeDragMidWalkScenario} from "./EdgeDragMidWalkScenario"
+import {EdgeFiveCyclesScenario} from "./EdgeFiveCyclesScenario"
+import {EdgeFarDragScenario} from "./EdgeFarDragScenario"
 
 @component
 export class LeafIndex extends BaseScriptComponent {
@@ -25,5 +30,10 @@ export class LeafIndex extends BaseScriptComponent {
     {id: "extra_no_route_at_18", typename: NoRouteAt18Scenario.getTypeName()},
     {id: "extra_arrow_box_and_prints", typename: OutOfViewArrowScenario.getTypeName()},
     {id: "extra_moving_block_clears_prints", typename: MovingBlockScenario.getTypeName()},
+    {id: "edge_pinch_twice", typename: EdgePinchTwiceScenario.getTypeName()},
+    {id: "edge_quick_age_slider", typename: EdgeQuickSliderScenario.getTypeName()},
+    {id: "edge_drag_chair_mid_walk", typename: EdgeDragMidWalkScenario.getTypeName()},
+    {id: "edge_five_cycles", typename: EdgeFiveCyclesScenario.getTypeName()},
+    {id: "edge_far_drag", typename: EdgeFarDragScenario.getTypeName()},
   ]
 }

@@ -5,8 +5,8 @@ import {DefaultLeafInteractor} from "Leaf.lspkg/Interactors/interactor/DefaultLe
 import {LeafHandInteractor} from "Leaf.lspkg/Interactors/interactor/LeafTwoHandInteractor"
 import {findInteractableByName} from "Leaf.lspkg/Interactors/InteractableUtils"
 import {expect} from "Leaf.lspkg/Utils/common/Expect"
-import {findSceneObjectByName, waitUntil} from "Leaf.lspkg/Utils/common/Utils"
-import {Tiptoe} from "../Scripts/Tiptoe"
+import {findSceneObjectByName, sleep, waitUntil} from "Leaf.lspkg/Utils/common/Utils"
+import {LINE_NO_ROUTE, LINE_TRY_24, Tiptoe} from "../Scripts/Tiptoe"
 
 export const FLOOR = -160
 export const COUNTER_FRONT_D = 330
@@ -36,29 +36,36 @@ export async function walkDone(timeoutMs: number = 9000): Promise<void> {
   await waitUntil(() => !lens().isWalking, timeoutMs, () => "route to finish walking")
 }
 
-/** Pinch the age slider, drag to the middle stop (24 months) and let go. */
-export async function slideTo24(): Promise<void> {
-  const target24 = await target("AgeSlider")
-  const slider = target24.getSceneObject().getComponent(Slider.getTypeName()) as Slider
+/** Pinch the age slider, drag to a stop (knob 0, 0.5 or 1) and let go. Reopens the slider from the tab first. */
+export async function slideTo(knob: number, durationMs: number = 900): Promise<void> {
+  if (sceneObject("TabHost").enabled) {
+    await LeafHandInteractor.get("right").trigger(await target("AgeTab"))
+    await waitUntil(() => sceneObject("SliderHost").enabled, 2000, () => "slider reopened")
+  }
+  const interactable = await target("AgeSlider")
+  const slider = interactable.getSceneObject().getComponent(Slider.getTypeName()) as Slider
   const scripted = new DefaultLeafInteractor()
   scripted.eventTimeoutMs = 5000
-  // Moves right a little each frame and stops once the knob reaches the middle, like a hand would.
-  const perFrame = new vec3(0.6, 0, 0)
-  const stop = target24.onDragUpdate.add(() => {
-    if (slider.knobValue >= 0.45) perFrame.x = 0
+  const right = knob > slider.knobValue
+  // Moves a little each frame and stops once the knob reaches the stop, like a hand would.
+  const step = Math.abs(knob - slider.knobValue) > 0.75 ? 1.5 : 0.6
+  const perFrame = new vec3(right ? step : -step, 0, 0)
+  const stop = interactable.onDragUpdate.add(() => {
+    if (right ? slider.knobValue >= knob - 0.05 : slider.knobValue <= knob + 0.05) perFrame.x = 0
   })
   try {
-    await scripted.drag(target24, perFrame, 900)
+    await scripted.drag(interactable, perFrame, durationMs)
   } finally {
     stop()
   }
 }
 
-/**
- * Drag a block along the floor and release. towardUser moves it as far as the Lens allows
- * (about 1 m from the counter); otherwise it goes back up to the counter.
- */
-export async function dragBlock(host: string, towardUser: boolean): Promise<void> {
+export async function slideTo24(): Promise<void> {
+  await slideTo(0.5)
+}
+
+/** Drag a block by a per-frame offset and release. */
+export async function dragBlockBy(host: string, perFrame: vec3): Promise<void> {
   const grab = sceneObject(host)
   let interactable: Interactable | undefined
   for (let i = 0; i < grab.getChildrenCount(); i++) {
@@ -68,7 +75,39 @@ export async function dragBlock(host: string, towardUser: boolean): Promise<void
   }
   const scripted = new DefaultLeafInteractor()
   scripted.eventTimeoutMs = 5000
-  await scripted.drag(interactable!, new vec3(0, 0, towardUser ? 6 : -6), 900)
+  await scripted.drag(interactable!, perFrame, 900)
+}
+
+/**
+ * Once the walk and any fade are over: nothing in the scene but the current route, and the right
+ * line, handprint and arrow for it. "route" = reaches the box, "short" = 18 month climb, "none".
+ */
+export async function expectClean(kind: "route" | "short" | "none", when: string): Promise<void> {
+  await walkDone()
+  await sleep(2200)
+  const tiptoe = lens()
+  const root = sceneObject("Prints")
+  expect(printObjects().length, when + ": print objects").toBe(tiptoe.printCount)
+  expect(root.getChildrenCount(), when + ": prints and arcs").toBe(tiptoe.printCount + tiptoe.arcCount)
+  expect(tiptoe.printCount > 0, when + ": has prints").toBe(kind !== "none")
+  if (kind === "none") expect(tiptoe.arcCount, when + ": arcs").toBe(0)
+  expect(tiptoe.handprintVisible, when + ": handprint").toBe(kind === "route")
+  const line = kind === "route" ? "" : kind === "short" ? LINE_TRY_24 : LINE_NO_ROUTE
+  expect(tiptoe.lineText, when + ": line").toBe(line)
+  expect(tiptoe.arrowVisible, when + ": arrow").toBe(false)
+  expect(sceneObject("PromptLine").enabled, when + ": pinch prompt").toBe(false)
+  for (let i = 0; i < 4; i++) {
+    const audio = sceneObject("Tap" + i).getComponent("Component.AudioComponent")
+    expect(audio.isPlaying(), when + ": sound still playing").toBe(false)
+  }
+}
+
+/**
+ * Drag a block along the floor and release. towardUser moves it as far as the Lens allows
+ * (about 1 m from the counter); otherwise it goes back up to the counter.
+ */
+export async function dragBlock(host: string, towardUser: boolean): Promise<void> {
+  await dragBlockBy(host, new vec3(0, 0, towardUser ? 6 : -6))
 }
 
 /** Edge-to-edge distance between a block and the front of the counter. */
