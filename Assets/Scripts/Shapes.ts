@@ -90,6 +90,10 @@ export function boxFaces(w: number, h: number, d: number): Poly[] {
   ]
 }
 
+export function shift(polys: Poly[], by: vec3): Poly[] {
+  return polys.map((p) => ({points: p.points.map((v) => v.add(by))}))
+}
+
 /** Thin strips along the box edges so the block's outline reads from across the room. */
 export function boxEdges(w: number, h: number, d: number, t: number = 0.8): Poly[] {
   const x = w / 2

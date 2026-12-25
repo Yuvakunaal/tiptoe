@@ -39,13 +39,13 @@ These are my assumptions, not research facts.
 - Keep the current route while it still works.
 
 ## Where things live
-- Where the user is looking during the main task: standing 3.3 m from the counter, facing it, looking about 15 degrees down. Assumed eye height 160 cm (default). The whole route, from the first floor print to the handprint on the box, is in view at once.
+- Where the user is looking during the main task: standing 3.3 m from the counter, facing it, looking about 12 degrees down. Assumed eye height 160 cm (default). The whole route, from the first floor print to the handprint on the box, is in view at once.
 - Room layout: the counter is 3.3 m in front of where the user starts and everything stays fixed in the room. Block positions are chosen so the journey above works under the route rules: the chair route and the toy box route each have gaps of 30 cm or less, and neither block in its moved-away spot offers a route. (default)
 - Medicine box: on a 170 cm shelf by the counter. 30 cm pinch area, with a slow glowing ring until pinched.
 - Footprints: glowing light-teal child footprints, 12 cm long, on the floor and furniture. The first floor print starts no more than 80 cm in front of the counter.
 - Handprint: small, on the box.
 - Age slider: 75 cm from the user, about 8 cm below eye level and 11 cm left of centre, over the empty wall between the counter and the shelf. 18 cm wide with three big stops (18, 24, 36 months), 6 cm apart. It doesn't follow the head.
-- Age tab: the shrunk slider, 6 cm, same spot, showing the current age (like "24 mo").
+- Age tab: the shrunk slider, 10 cm (wide enough for its text), same spot, showing the current age (like "24 mo").
 - Text: one line at most, light colour. "Pinch what you're hiding" sits near the box. Later lines sit near the slider or route without covering them (default).
 
 ## Hands and input
@@ -84,7 +84,7 @@ Each one can be checked in Lens Studio's preview. The clock starts the moment I 
 
 ## Risks and open questions
 - The age, step, gap and reach rules are my assumptions, not research facts. The Lens shows a possible route; it can't show that none exists in real life.
-- The view fits with little to spare: at 3.3 m and 15 degrees down, the top edge is about 180 cm at the counter, and the floor comes into view about 2.4 m from the user. A different eye height or gaze changes this.
+- The view fits with little to spare: at 3.3 m and 12 degrees down, the top edge is about 195 cm at the counter, and the floor comes into view about 2.7 m from the user. A different eye height or gaze changes this.
 - The route sits well past the usual 0.6 to 1.6 m comfort range, and 12 cm prints may look small from 3.3 m.
 - Polish, not a must-have: the slider shrinking to a tab.
 - Feel unproven without real glasses: pinching from 3.3 m, reading the route, comfort, and marking moved furniture by hand.
@@ -96,7 +96,7 @@ Each one can be checked in Lens Studio's preview. The clock starts the moment I 
 - Use real-world scale in centimeters. Keep content inside the user's view during the main task.
 - The display is additive: black renders as transparent. Don't rely on black or very dark content to be seen; keep text light and readable from where the user stands.
 - Get the basic flow working first, then add detail.
-- The preview camera starts 160 cm above the floor, 3.3 m from the counter, looking 15 degrees down.
+- The preview camera starts 160 cm above the floor, 3.3 m from the counter, looking 12 degrees down.
 - Write LEAF scenarios for each done criterion, run them in preview, and report which pass. Say which criteria have no test.
 - Don't record, identify, or follow people.
 

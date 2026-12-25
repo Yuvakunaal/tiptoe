@@ -36,3 +36,7 @@ ls-live-instance.json.tmp
 
 # Added by Lens Studio (LEAF plugin)
 leaf_plugin_settings.json
+
+# Local only: generated package docs and the screenshot archive
+.clad/
+devpost/screenshots.zip

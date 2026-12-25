@@ -100,7 +100,8 @@ export function findRoute(
   return {ids: paths.length ? paths[0].map((s) => s.id) : [], reaches: false}
 }
 
-export type Step = {x: number; d: number; h: number; headingX: number; headingD: number; side: number}
+/** on = the surface the print is on; null is the floor. */
+export type Step = {x: number; d: number; h: number; headingX: number; headingD: number; side: number; on: string | null}
 
 const STRIDE = 16
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
@@ -121,7 +122,7 @@ export function planSteps(
   const path = route.ids.map((id) => surfaces.filter((s) => s.id === id)[0])
   if (!path.length) return []
   const steps: Step[] = []
-  const addLeg = (a: {x: number; d: number}, b: {x: number; d: number}, h: number) => {
+  const addLeg = (a: {x: number; d: number}, b: {x: number; d: number}, h: number, on: string | null) => {
     const dx = b.x - a.x
     const dd = b.d - a.d
     const len = Math.hypot(dx, dd)
@@ -135,6 +136,7 @@ export function planSteps(
         headingX: len > 0.01 ? dx / len : 0,
         headingD: len > 0.01 ? dd / len : 1,
         side: steps.length % 2 === 0 ? -1 : 1,
+        on,
       })
     }
   }
@@ -143,7 +145,7 @@ export function planSteps(
   const edge = inset(path[0], start, 0)
   const toEdge = Math.hypot(edge.x - start.x, edge.d - start.d)
   const short = toEdge > 0.01 ? Math.max(0, toEdge - 8) / toEdge : 0
-  addLeg(start, {x: start.x + (edge.x - start.x) * short, d: start.d + (edge.d - start.d) * short}, 0)
+  addLeg(start, {x: start.x + (edge.x - start.x) * short, d: start.d + (edge.d - start.d) * short}, 0, null)
 
   let prev: {x: number; d: number} = start
   for (let i = 0; i < path.length; i++) {
@@ -153,7 +155,7 @@ export function planSteps(
     let exit = inset(s, next, 7)
     // Keep at least a short walk on every surface so the climb reads clearly.
     if (Math.hypot(exit.x - entry.x, exit.d - entry.d) < 12) exit = inset(s, {x: s.x, d: s.d + 8}, 7)
-    addLeg(entry, exit, s.h)
+    addLeg(entry, exit, s.h, s.id)
     prev = exit
   }
   return steps

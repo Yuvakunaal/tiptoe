@@ -9,6 +9,7 @@ import {ChairBackScenario} from "./ChairBackScenario"
 import {AgeTabScenario} from "./AgeTabScenario"
 import {NoRouteAt18Scenario} from "./NoRouteAt18Scenario"
 import {OutOfViewArrowScenario} from "./OutOfViewArrowScenario"
+import {MovingBlockScenario} from "./MovingBlockScenario"
 
 @component
 export class LeafIndex extends BaseScriptComponent {
@@ -23,5 +24,6 @@ export class LeafIndex extends BaseScriptComponent {
     {id: "extra_age_tab_reopens_slider", typename: AgeTabScenario.getTypeName()},
     {id: "extra_no_route_at_18", typename: NoRouteAt18Scenario.getTypeName()},
     {id: "extra_arrow_box_and_prints", typename: OutOfViewArrowScenario.getTypeName()},
+    {id: "extra_moving_block_clears_prints", typename: MovingBlockScenario.getTypeName()},
   ]
 }

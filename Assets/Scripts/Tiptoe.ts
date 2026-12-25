@@ -9,7 +9,7 @@ import {Age, Route, Step, Surface, findRoute, planSteps} from "./RouteLogic"
 import * as Shapes from "./Shapes"
 
 const FLOOR_Y = -160 // eye height 160 cm: the world origin is where the head starts
-// Still in view when the preview camera looks only 12 degrees down (the brief assumes 15).
+// In view at the brief's 12 degree downward gaze.
 const START = {x: -55, d: 280} // first floor print: 50 cm in front of the counter
 const AGES: Age[] = [18, 24, 36]
 const TARGET_HEIGHT = 170
@@ -20,6 +20,12 @@ const START_AFTER_AGE_CHANGE = 0.3
 const FADE = 0.5
 const PAUSE_AFTER_FADE = 1.0
 const SLIDER_SHRINKS_AFTER = 3.0
+const COUNTER_TILT = (25 * Math.PI) / 180 // counter-top prints lean towards the viewer
+const ARC_BOW = 15 // cm sideways at the middle of a hop
+// Sit-down: two feet come together, hold, then everything fades. The brief allows 2 s in all.
+const SIT_JOIN = 0.4
+const SIT_HOLD = 0.5
+const SIT_FADE = 0.6
 
 export const LINE_PINCH = "Pinch what you're hiding"
 export const LINE_TRY_24 = "Now try 24 months"
@@ -38,7 +44,9 @@ type Block = {
 }
 
 type Print = {obj: SceneObject; material: Material; glow: Material; step: Step}
-type Fading = {prints: Print[]; start: number; duration: number; sit: boolean; from: vec3[]; seat: SceneObject | null}
+/** Dotted line for one hop from one level to the next. */
+type Arc = {obj: SceneObject; material: Material; from: string | null; to: string | null}
+type Fading = {arcs: Arc[]; prints: Print[]; start: number; duration: number; sit: boolean}
 
 @component
 export class Tiptoe extends BaseScriptComponent {
@@ -64,6 +72,7 @@ export class Tiptoe extends BaseScriptComponent {
   private walking = false
   private nextAt = 0
   private prints: Print[] = []
+  private arcs: Arc[] = []
   private fading: Fading[] = []
 
   private slider: Slider
@@ -110,6 +119,14 @@ export class Tiptoe extends BaseScriptComponent {
   get arrowVisible(): boolean {
     return this.arrow.enabled
   }
+  get arcCount(): number {
+    return this.arcs.length
+  }
+  /** Prints still shown on a block, including ones fading out. */
+  printsOn(id: string): number {
+    const live = this.prints.filter((p) => p.step.on === id).length
+    return this.fading.reduce((n, f) => n + f.prints.filter((p) => p.step.on === id).length, live)
+  }
   printPositions(): vec3[] {
     return this.prints.map((p) => p.obj.getTransform().getWorldPosition())
   }
@@ -147,18 +164,45 @@ export class Tiptoe extends BaseScriptComponent {
   ): Block {
     const fill = Shapes.flatMaterial(this.flat, this.tint(BLOCK_COLOR, movable ? 0.2 : 0.12))
     const edge = Shapes.flatMaterial(this.flat, this.tint(BLOCK_COLOR, movable ? 0.85 : 0.5))
-    Shapes.addVisual(Shapes.child(host, "Fill"), Shapes.polyMesh(Shapes.boxFaces(w, h, d)), fill, 1)
-    Shapes.addVisual(Shapes.child(host, "Edges"), Shapes.polyMesh(Shapes.boxEdges(w, h, d)), edge, 2)
+    const shape = this.blockShape(id, w, h, d)
+    Shapes.addVisual(Shapes.child(host, "Fill"), Shapes.polyMesh(shape.faces), fill, 1)
+    Shapes.addVisual(Shapes.child(host, "Edges"), Shapes.polyMesh(shape.edges), edge, 2)
     const front = d / 2 + 1
-    // The counter's labels sit high so the blocks in front of it do not hide them.
-    const nameAt = movable ? 0.66 : 0.88
-    const markedAt = movable ? 0.3 : 0.74
-    Shapes.label(host, "Name", name, 170, new vec3(0, h * nameAt, front))
-    Shapes.label(host, "Marked", "marked", 130, new vec3(0, h * markedAt, front))
+    // Labels sit high: the counter's clear the blocks in front, and a moved block's stay in view.
+    const nameAt = movable ? 0.95 : 0.88
+    const markedAt = movable ? 0.65 : 0.74
+    Shapes.label(host, "Name", name, 340, new vec3(0, h * nameAt, front))
+    Shapes.label(host, "Marked", "marked", 260, new vec3(0, h * markedAt, front))
 
     const block: Block = {id, host, w, h, d, fill}
     if (movable) this.makeDraggable(block)
     return block
+  }
+
+  /** Looks only: the grab collider and route rules use the plain w x h x d box. */
+  private blockShape(id: string, w: number, h: number, d: number): {faces: Shapes.Poly[]; edges: Shapes.Poly[]} {
+    const faces: Shapes.Poly[] = []
+    const edges: Shapes.Poly[] = []
+    const part = (pw: number, ph: number, pd: number, x: number, y: number, z: number) => {
+      const at = new vec3(x, y, z)
+      faces.push(...Shapes.shift(Shapes.boxFaces(pw, ph, pd), at))
+      edges.push(...Shapes.shift(Shapes.boxEdges(pw, ph, pd), at))
+    }
+    if (id === "chair") {
+      const seat = 4
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) part(3, h - seat, 3, sx * (w / 2 - 1.5), 0, sz * (d / 2 - 1.5))
+        part(3, 34, 3, sx * (w / 2 - 1.5), h, -(d / 2 - 1.5)) // back posts, on the counter side
+      }
+      part(w, seat, d, 0, h - seat, 0)
+      part(w - 6, 10, 2, 0, h + 22, -(d / 2 - 1.5)) // top rail
+    } else if (id === "toybox") {
+      part(w - 3, h - 5, d - 3, 0, 0, 0)
+      part(w, 5, d, 0, h - 5, 0) // lid
+    } else {
+      part(w, h, d, 0, 0, 0)
+    }
+    return {faces, edges}
   }
 
   private makeDraggable(block: Block): void {
@@ -167,6 +211,7 @@ export class Tiptoe extends BaseScriptComponent {
     interactable.enableInstantDrag = true
 
     let offset: vec3 | null = null
+    let grabbedAt: vec3 | null = null
     const onPlane = (e: InteractorEvent): vec3 | null => {
       const origin = e.interactor.startPoint
       const direction = e.interactor.direction
@@ -181,6 +226,7 @@ export class Tiptoe extends BaseScriptComponent {
       const transform = block.host.getTransform()
       if (!offset) {
         offset = transform.getWorldPosition().sub(p)
+        grabbedAt = transform.getWorldPosition()
         return
       }
       const next = p.add(offset)
@@ -188,9 +234,12 @@ export class Tiptoe extends BaseScriptComponent {
       const x = MathUtils.clamp(next.x, -90, 100)
       const z = MathUtils.clamp(next.z, -(330 - block.d / 2 - 1), -255)
       transform.setWorldPosition(new vec3(x, FLOOR_Y, z))
+      // Once the block really moves, nothing may be left standing where it was.
+      if (grabbedAt && transform.getWorldPosition().distance(grabbedAt) > 1) this.clearOn(block.id)
     }
     const release = () => {
       offset = null
+      grabbedAt = null
       this.holding = false
       this.setHighlight(block.fill, BLOCK_COLOR, 0.2)
       this.onFurnitureReleased()
@@ -262,7 +311,7 @@ export class Tiptoe extends BaseScriptComponent {
     }
 
     AGES.forEach((age, i) => {
-      const t = Shapes.label(this.sliderHost, "Stop" + age, age === 36 ? "36 mo" : "" + age, 44, new vec3((i - 1) * 6, -2.4, 0.5))
+      const t = Shapes.label(this.sliderHost, "Stop" + age, age === 36 ? "36 mo" : "" + age, 88, new vec3((i - 1) * 6, -2.4, 0.5))
       this.sliderValueText.push(t)
     })
 
@@ -282,18 +331,18 @@ export class Tiptoe extends BaseScriptComponent {
     const obj = Shapes.child(this.tabHost, "AgeTab")
     this.tabButton = obj.createComponent(Button.getTypeName()) as Button
     this.tabButton.setVariant({theme: "System3", shape: "Rectangle", style: "Secondary"})
-    this.tabButton.size = new vec3(6, 3, 1)
+    this.tabButton.size = new vec3(10, 4.5, 1)
     this.tabButton.initialize()
-    this.tabText = addContentToElement(obj, {text: "18 mo"})
+    this.tabText = addContentToElement(obj, {text: "18 mo", textSize: 96})
     this.tabButton.onTriggerUp.add(() => this.openSlider())
     this.tabHost.enabled = false
   }
 
   private buildLines(): void {
     const box = this.medicineBox.getTransform().getWorldPosition()
-    this.promptLine = Shapes.label(this.getSceneObject(), "PromptLine", LINE_PINCH, 170, new vec3(box.x + 12, box.y - 13, box.z))
+    this.promptLine = Shapes.label(this.getSceneObject(), "PromptLine", LINE_PINCH, 340, new vec3(box.x + 12, box.y - 13, box.z))
     const slider = this.sliderHost.getTransform().getWorldPosition()
-    this.line = Shapes.label(this.getSceneObject(), "MessageLine", "", 30, new vec3(slider.x + 8, slider.y + 4.6, slider.z))
+    this.line = Shapes.label(this.getSceneObject(), "MessageLine", "", 60, new vec3(slider.x + 8, slider.y + 4.6, slider.z))
     this.line.getSceneObject().enabled = false
   }
 
@@ -408,7 +457,7 @@ export class Tiptoe extends BaseScriptComponent {
     this.walking = false
     this.hand.enabled = false
     this.pulsing = false
-    if (this.prints.length) this.fadeOut(1.4, true)
+    if (this.prints.length) this.fadeOut(SIT_JOIN + SIT_HOLD + SIT_FADE, true)
     this.say(LINE_NO_ROUTE)
   }
 
@@ -439,9 +488,62 @@ export class Tiptoe extends BaseScriptComponent {
     const transform = obj.getTransform()
     const position = this.pointFor(step)
     transform.setWorldPosition(position)
-    transform.setWorldRotation(quat.angleAxis(Math.atan2(-step.headingX, step.headingD), vec3.up()))
+    transform.setWorldRotation(this.printRotation(step, Math.atan2(-step.headingX, step.headingD)))
+    const previous = this.nextStep >= 2 ? this.steps[this.nextStep - 2] : null
+    if (previous && previous.on !== step.on) this.addArc(previous, step)
     this.prints.push({obj, material, glow, step})
     this.tap(position)
+  }
+
+  private printRotation(step: Step, yaw: number): quat {
+    const turn = quat.angleAxis(yaw, vec3.up())
+    return step.on === "counter" ? quat.angleAxis(COUNTER_TILT, vec3.right()).multiply(turn) : turn
+  }
+
+  private addArc(a: Step, b: Step): void {
+    const from = this.pointFor(a)
+    const to = this.pointFor(b)
+    // Bow away from the middle of the room, on the side of the chair or toy box being climbed.
+    const movable = b.on === "counter" ? a.on : b.on
+    const block = this.blocks.find((k) => k.id === movable)
+    const counterX = this.counter.getTransform().getWorldPosition().x
+    const side = block && block.host.getTransform().getWorldPosition().x > counterX ? 1 : -1
+    const count = Math.max(7, Math.round(from.distance(to) / 6))
+    const dots: Shapes.Poly[] = []
+    for (let i = 1; i < count; i++) {
+      const t = i / count
+      const p = vec3.lerp(from, to, t).add(new vec3(side * ARC_BOW * 4 * t * (1 - t), 0, 0))
+      dots.push(Shapes.ellipse(p.x, p.y, 1.4, 1.4, false, p.z))
+    }
+    const obj = Shapes.child(this.printRoot, "Arc")
+    const material = Shapes.flatMaterial(this.flat, this.tint(TEAL, 0.9))
+    Shapes.addVisual(obj, Shapes.polyMesh(dots), material, 7)
+    this.arcs.push({obj, material, from: a.on, to: b.on})
+  }
+
+  /** The block is moving: drop its prints and arcs at once, so none hang in mid-air. */
+  private clearOn(id: string): void {
+    let dropped = 0
+    const keep = (p: Print) => {
+      if (p.step.on !== id) return true
+      p.obj.destroy()
+      dropped++
+      return false
+    }
+    const keepArc = (a: Arc) => {
+      if (a.from !== id && a.to !== id) return true
+      a.obj.destroy()
+      dropped++
+      return false
+    }
+    this.prints = this.prints.filter(keep)
+    this.arcs = this.arcs.filter(keepArc)
+    this.fading.forEach((f) => {
+      f.prints = f.prints.filter(keep)
+      f.arcs = f.arcs.filter(keepArc)
+    })
+    // With part of the route gone, the release must walk it again even if the block goes back.
+    if (dropped) this.signature = "moved"
   }
 
   private tap(from: vec3): void {
@@ -454,35 +556,22 @@ export class Tiptoe extends BaseScriptComponent {
   private clearPrints(): void {
     this.prints.forEach((p) => p.obj.destroy())
     this.prints = []
+    this.arcs.forEach((a) => a.obj.destroy())
+    this.arcs = []
     this.fading.forEach((f) => this.destroyFading(f))
     this.fading = []
   }
 
-  /** Old prints leave the live list at once and fade on their own. sit = settle down first. */
+  /** Old prints leave the live list at once and fade on their own. sit = sit down first. */
   private fadeOut(duration: number, sit: boolean): void {
-    let seat: SceneObject | null = null
-    if (sit) {
-      const last = this.prints[this.prints.length - 1].step
-      const at = this.pointFor(last)
-      seat = Shapes.child(this.printRoot, "Seat")
-      const material = Shapes.flatMaterial(this.flat, this.tint(TEAL, 0.6))
-      Shapes.addVisual(seat, Shapes.polyMesh([Shapes.ellipse(0, 0, 7, 6, true)]), material, 6)
-      seat.getTransform().setWorldPosition(new vec3(last.x, at.y, -last.d + 9))
-    }
-    this.fading.push({
-      prints: this.prints,
-      start: getTime(),
-      duration,
-      sit,
-      from: this.prints.map((p) => p.obj.getTransform().getWorldPosition()),
-      seat,
-    })
+    this.fading.push({arcs: this.arcs, prints: this.prints, start: getTime(), duration, sit})
     this.prints = []
+    this.arcs = []
   }
 
   private destroyFading(f: Fading): void {
     f.prints.forEach((p) => p.obj.destroy())
-    if (f.seat) f.seat.destroy()
+    f.arcs.forEach((a) => a.obj.destroy())
   }
 
   private updateFading(now: number): void {
@@ -494,22 +583,25 @@ export class Tiptoe extends BaseScriptComponent {
       }
       let alpha = 1 - t
       if (f.sit) {
-        // The last two feet come together side by side, then everything fades.
-        const settle = MathUtils.clamp(t / 0.45, 0, 1)
+        // The last two feet come together side by side, toes towards the viewer.
+        const age = now - f.start
+        const join = MathUtils.clamp(age / SIT_JOIN, 0, 1)
         const n = f.prints.length
-        const last = f.prints[n - 1].step
         for (let i = Math.max(0, n - 2); i < n; i++) {
           const side = i === n - 1 ? 1 : -1
-          const to = new vec3(last.x + side * 4.5, f.from[i].y, -last.d)
-          f.prints[i].obj.getTransform().setWorldPosition(vec3.lerp(f.from[i], to, settle))
-          f.prints[i].obj.getTransform().setWorldRotation(quat.angleAxis(-side * 0.35 * settle, vec3.up()))
+          const last = f.prints[n - 1].step
+          const to = new vec3(last.x + side * 4.5, this.pointFor(last).y, -last.d)
+          const foot = f.prints[i].obj.getTransform()
+          foot.setWorldPosition(vec3.lerp(foot.getWorldPosition(), to, join))
+          foot.setWorldRotation(this.printRotation(last, Math.PI))
         }
-        alpha = t < 0.45 ? 1 : 1 - (t - 0.45) / 0.55
+        alpha = 1 - MathUtils.clamp((age - SIT_JOIN - SIT_HOLD) / SIT_FADE, 0, 1)
       }
       f.prints.forEach((p) => {
         p.material.mainPass.baseColor = this.tint(TEAL, 0.95 * alpha)
         p.glow.mainPass.baseColor = this.tint(TEAL, 0.22 * alpha)
       })
+      f.arcs.forEach((a) => (a.material.mainPass.baseColor = this.tint(TEAL, 0.9 * alpha)))
       return true
     })
   }
