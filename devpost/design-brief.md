@@ -92,6 +92,14 @@ Each must pass in BOTH Sunlit Room and Colorful Home. Times start when I release
   surfaces around it were still filling in could be answered wrongly, so the Lens shows
   "Looking..." and gives no answer until the scan near the spot and the floor have held still
   for about 1 s.
+- **2026-12-26, visuals (asked for by me).** Item at least 15 cm wide with its ring, always
+  visible or pointed at. Text about twice as big, on one line above the age control, never
+  overlapping the control or the item. Three clear age stops, no other circles. Footprints are
+  bare feet about 14 cm long (was 12 cm), left and right alternating. The walk ends at the floor
+  spot nearest the item.
+- **2026-12-26, age control height (chosen during the build, not yet approved).** The control
+  still stays where it was put, but slides up or down to keep clear of the item and footprints.
+  The text sits above the control instead of near the item.
 
 ## Out of scope
 - Object recognition.

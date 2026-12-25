@@ -108,6 +108,28 @@ export function floorSpot(surfaces: Top[], item: Item, from: Pt): Pt | null {
   return null
 }
 
+/**
+ * Where a walk along the floor ends: the floor square seen by the scan that is nearest the item,
+ * keeping a square away from anything raised. Falls back to floorSpot when none was seen, looking
+ * from where the answer was worked out (`from`), so that a floor answer always has a walk.
+ */
+export function walkEnd(surfaces: Top[], item: Item, start: Pt, obstacles: Pt[] = [], from: Pt = start): Pt | null {
+  const under = surfaces.filter((s) => !s.moved && s.h > FLOOR_BAND && s.h <= item.h + FLOOR_BAND)
+  const cells = under.reduce((all: Pt[], s) => all.concat(s.cells), [])
+  const off = (p: Pt, q: Pt) => Math.hypot(p.x - q.x, p.z - q.z)
+  const seen = surfaces
+    .filter((s) => !s.moved && s.h <= FLOOR_BAND)
+    .reduce((all: Pt[], s) => all.concat(s.cells), [])
+    .filter((p) => {
+      const out = item.facing ? (p.x - item.x) * item.facing.x + (p.z - item.z) * item.facing.z : STANDING_ROOM
+      return off(p, item) <= REACH_SIDE && out >= STANDING_ROOM && !covered(p, cells)
+    })
+    .sort((a, b) => off(a, item) - off(b, item) || off(a, start) - off(b, start))
+  // 1.5 squares: the square itself and the eight round it.
+  const clear = seen.filter((p) => !obstacles.some((o) => off(o, p) < CELL * 1.5))
+  return clear[0] || seen[0] || floorSpot(surfaces, item, from)
+}
+
 function reachesFrom(s: Top, item: Item, age: Age): boolean {
   return item.h <= s.h + RULES[age].reach && nearest(s, item).distance <= REACH_SIDE
 }
@@ -171,7 +193,14 @@ export type Step = {x: number; z: number; h: number; headingX: number; headingZ:
 const STRIDE = 16
 
 /** Footprint positions along the floor and across each surface of the route. */
-export function planSteps(route: Route, surfaces: Top[], item: Item, start: Pt): Step[] {
+export function planSteps(
+  route: Route,
+  surfaces: Top[],
+  item: Item,
+  start: Pt,
+  obstacles: Pt[] = [],
+  from: Pt = start
+): Step[] {
   const steps: Step[] = []
   const addLeg = (a: Pt, b: Pt, h: number, on: number, surface: Top | null) => {
     const dx = b.x - a.x
@@ -194,7 +223,7 @@ export function planSteps(route: Route, surfaces: Top[], item: Item, start: Pt):
   }
 
   if (route.kind === "floor") {
-    const spot = floorSpot(surfaces, item, start)
+    const spot = walkEnd(surfaces, item, start, obstacles, from)
     if (spot) addLeg(start, spot, 0, 0, null)
     return steps
   }

@@ -61,6 +61,16 @@ export class Grid {
     return fresh <= Math.max(2, total * 0.03)
   }
 
+  /** Squares with anything level between two heights, however small: a chair seat, a stool. */
+  raised(lowY: number, highY: number): Cell[] {
+    const cells: Cell[] = []
+    this.columns.forEach((levels) => {
+      const l = levels.find((k) => !k.moved && k.y > lowY && k.y < highY)
+      if (l) cells.push({x: (l.ix + 0.5) * CELL, z: (l.iz + 0.5) * CELL})
+    })
+    return cells
+  }
+
   /** Surfaces are separated by height and connection. Lowest first. Ids stay put between calls. */
   surfaces(): Found[] {
     const seen = new Set<Level>()

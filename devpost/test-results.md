@@ -1,8 +1,32 @@
 # Test results (2026-12-26, Lens Studio 5.26.0 Preview, no device)
 
-Spots and camera poses: test-spots.md. Unit tests (`node --test tests/route.test.ts`): 16 of 16.
+Spots and camera poses: test-spots.md. Unit tests (`node --test tests/route.test.ts`): 18 of 18.
 
-## Final run: 20 LEAF runs, 20 passed, none repeated
+## After the visual fixes (latest code)
+
+| LEAF scenario | Colorful Home | Sunlit Room |
+|---|---|---|
+| c0_basic_flow | pass | pass |
+| c1_scan (3 runs) | pass, pass, pass | pass, pass, pass |
+| c2_climb, c2_early_pinch | pass, pass | pass, pass |
+| c3_age | pass | pass |
+| c4_move_restore, c4_out_of_view_arrow | pass, pass | pass, pass |
+| c5_hide_again | pass | pass |
+| shot_18, shot_24, shot_36 (screenshots only) | pass | pass |
+
+One further run of shot_36 timed out as the first run after a recompile, and passed when repeated.
+Screenshots: screenshots/room-scan/.
+
+Fails on the way, on earlier code of the same day: shot_24 timed out twice as the first runs
+after adding it, then passed; shot_24 in Colorful Home failed once because a floor answer had no
+walk (fixed, with a unit test).
+
+**Open: the dining table answer is not steady.** The item 73 cm up in Colorful Home usually
+answers "Within reach from the floor", but has answered a climb after more of the table top was
+scanned. Gaps in the scanned table top let floor under it count as a standing spot, so the walk
+ends under the table. Not fixed: it is a route rule, outside a visual fix.
+
+## Run before the visual fixes: 20 LEAF runs, 20 passed
 
 | LEAF scenario | Done criterion | Colorful Home | Sunlit Room |
 |---|---|---|---|
@@ -58,8 +82,8 @@ stopped starting the Lens until it was restarted; no runs were counted from that
 ## Limits of these tests
 
 - "As I look around" is tested from fixed camera poses; times count from Lens start.
-- The tests read the Lens's state and object positions. Nothing was judged by eye: not the
-  glows, footprints, outline, arrow or text. Sound was not heard.
+- The tests read the Lens's state and object positions. The screenshots were judged by eye for the
+  item, footprints, text, control and arrow; the glows and outline were not. Sound was not heard.
 - Pinches and the slider are driven by scripted SIK interactors, not a hand or mouse, so reach
   is not checked.
 - The out-of-view case turns the camera by script.

@@ -113,20 +113,41 @@ export function boxEdges(w: number, h: number, d: number, t: number = 0.8): Poly
   ]
 }
 
-/** A child's footprint, 12 cm long, flat, toes towards -z. side: -1 left, 1 right. */
-export function footprintPolys(side: number, scale: number = 1, lift: number = 0): Poly[] {
-  const s = scale
-  const e = (x: number, y: number, rx: number, ry: number) => ellipse(x * s, y * s, rx * s, ry * s, true, lift)
-  const toes: [number, number, number][] = [
-    [-1.9, 4.5, 1.15],
-    [-0.2, 5.1, 0.85],
-    [1.1, 4.8, 0.75],
-    [2.2, 4.2, 0.65],
-    [3.0, 3.3, 0.55],
+/**
+ * A child's bare footprint, 14 cm long, flat, toes towards -z: round heel, narrow arch, wide ball
+ * and five separate toes. side: -1 left, 1 right (the arch and big toe are on the inner side).
+ */
+export function footprintPolys(side: number): Poly[] {
+  // Cross-sections of the sole from heel to ball: along the foot, inner edge, outer edge.
+  const sole: [number, number, number][] = [
+    [-7.0, -0.9, 0.9],
+    [-6.4, -1.8, 1.8],
+    [-5.4, -2.25, 2.25],
+    [-4.0, -2.2, 2.25],
+    [-2.6, -1.6, 2.15],
+    [-1.2, -1.2, 2.15],
+    [0.0, -1.35, 2.35],
+    [1.1, -2.1, 2.65],
+    [2.2, -2.7, 2.8],
+    [3.0, -2.6, 2.35],
+    [3.5, -1.7, 1.2],
   ]
-  return [e(0, -3.7, 2.1, 2.3), e(0.3, -1.3, 1.5, 2.4), e(0, 1.4, 2.8, 2.2)].concat(
-    toes.map((t) => e(t[0] * side, t[1], t[2], t[2]))
-  )
+  const at = (x: number, y: number) => new vec3(x * side, 0, -y)
+  const polys: Poly[] = []
+  for (let i = 0; i + 1 < sole.length; i++) {
+    const [y0, in0, out0] = sole[i]
+    const [y1, in1, out1] = sole[i + 1]
+    polys.push({points: [at(in0, y0), at(out0, y0), at(out1, y1), at(in1, y1)]})
+  }
+  // Big toe to little toe: across, along, half width, half length.
+  const toes: [number, number, number, number][] = [
+    [-1.85, 5.5, 1.05, 1.45],
+    [0.05, 5.75, 0.62, 0.85],
+    [1.45, 5.4, 0.57, 0.78],
+    [2.65, 4.75, 0.5, 0.7],
+    [3.6, 3.85, 0.43, 0.6],
+  ]
+  return polys.concat(toes.map(([x, y, rx, ry]) => ellipse(x * side, y, rx, ry, true)))
 }
 
 /** A small hand, about 7 cm, upright in the XY plane. */

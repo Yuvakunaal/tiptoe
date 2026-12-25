@@ -1,7 +1,7 @@
 // Run from the repo root: node --test tests/route.test.ts
 import {test} from "node:test"
 import assert from "node:assert/strict"
-import {findRoute, planSteps, nearest} from "../Assets/Scripts/RouteLogic.ts"
+import {findRoute, planSteps, nearest, walkEnd} from "../Assets/Scripts/RouteLogic.ts"
 import type {Age, Item, Top} from "../Assets/Scripts/RouteLogic.ts"
 import {Grid, floorOf} from "../Assets/Scripts/Surfaces.ts"
 
@@ -167,4 +167,39 @@ test("the scan near a spot counts as settled only once it stops filling in", () 
   assert.equal(grid.settled(50, 50, 100, 2), false)
   // Filling in far away does not matter.
   assert.equal(grid.settled(-200, 50, 100, 2), true)
+})
+
+const square = (x0: number, x1: number, z0: number, z1: number) => {
+  const cells: {x: number; z: number}[] = []
+  for (let x = x0; x <= x1; x += 10) for (let z = z0; z <= z1; z += 10) cells.push({x, z})
+  return cells
+}
+
+test("a walk ends at the seen floor square nearest the item, clear of a chair", () => {
+  const item = {x: 0, z: 0, h: 80}
+  const floor = {id: 1, h: 0, moved: false, cells: square(-45, 45, 5, 65)}
+  const near = walkEnd([floor], item, {x: 0, z: 100})!
+  assert.equal(Math.hypot(near.x, near.z), Math.hypot(5, 5))
+  const seat = square(-5, 5, 5, 5)
+  const end = walkEnd([floor], item, {x: 0, z: 100}, seat)!
+  assert.ok(seat.every((c) => Math.hypot(c.x - end.x, c.z - end.z) >= 15), "clear of the seat")
+  assert.ok(Math.hypot(end.x, end.z) <= 30, "still within reach")
+})
+
+test("a floor answer always has a walk, wherever the walk starts", () => {
+  // Cover with small gaps in it, as a half-scanned table top has, and no floor square seen.
+  let seed = 7
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  let floorAnswers = 0
+  for (let room = 0; room < 300; room++) {
+    const top = {id: 2, h: 70, moved: false, cells: square(-45, 45, -45, 45).filter(() => random() > 0.12)}
+    const item = {x: random() * 40 - 20, z: random() * 40 - 20, h: 73}
+    const from = {x: random() * 400 - 200, z: 150}
+    const route = findRoute([top], item, 24, from)
+    if (route.kind !== "floor") continue
+    floorAnswers++
+    const start = {x: random() * 400 - 200, z: random() * 400 - 200}
+    assert.ok(planSteps(route, [top], item, start, [], from).length > 0)
+  }
+  assert.ok(floorAnswers > 0, "the rooms exercise floor answers")
 })

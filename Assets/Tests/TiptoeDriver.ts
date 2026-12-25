@@ -16,6 +16,8 @@ export type Room = {
   /** Level surfaces that must be found from the start pose: height above the floor, and a point on each. */
   surfaces: {h: number; x: number; z: number}[]
   climb: Spot
+  /** Where the screenshot scenarios hide the item: on the dining table, or above the sideboard. */
+  shot: Spot
   /** No route at 18 months, within reach from the floor at 36. */
   age: Spot
   nothingReaches: Spot
@@ -30,6 +32,7 @@ const COLORFUL: Room = {
     {h: 73, x: -55, z: -350},
   ],
   climb: {x: -67, h: 73, z: -359},
+  shot: {x: -35, h: 73, z: -340},
   age: {x: 2, h: 103, z: -618},
   nothingReaches: {x: 0, h: 155, z: -621},
   arrow: {x: -67, h: 73, z: -359},
@@ -42,6 +45,7 @@ const SUNLIT: Room = {
     {h: 37, x: 25, z: -465},
   ],
   climb: {x: 0, h: 123, z: -500},
+  shot: {x: 0, h: 123, z: -500},
   age: {x: -271, h: 103, z: -280},
   nothingReaches: {x: 0, h: 172, z: -503},
   arrow: {x: 25, h: 80, z: -500},

@@ -2,6 +2,9 @@ import {scenariosIndex} from "Leaf.lspkg/Scenarios/decorator/ScenarioIndexDecora
 import {ScenarioMetadata} from "Leaf.lspkg/Scenarios/scenario/ScenarioMetadata"
 import {BasicFlowScenario} from "./BasicFlowScenario"
 import {EarlyPinchScenario} from "./EarlyPinchScenario"
+import {Shot18Scenario} from "./Shot18Scenario"
+import {Shot24Scenario} from "./Shot24Scenario"
+import {Shot36Scenario} from "./Shot36Scenario"
 import {ScanScenario} from "./ScanScenario"
 import {ClimbScenario} from "./ClimbScenario"
 import {AgeScenario} from "./AgeScenario"
@@ -21,5 +24,8 @@ export class LeafIndex extends BaseScriptComponent {
     {id: "c4_move_restore", typename: MoveRestoreScenario.getTypeName()},
     {id: "c4_out_of_view_arrow", typename: ArrowScenario.getTypeName()},
     {id: "c5_hide_again", typename: HideAgainScenario.getTypeName()},
+    {id: "shot_18", typename: Shot18Scenario.getTypeName()},
+    {id: "shot_24", typename: Shot24Scenario.getTypeName()},
+    {id: "shot_36", typename: Shot36Scenario.getTypeName()},
   ]
 }

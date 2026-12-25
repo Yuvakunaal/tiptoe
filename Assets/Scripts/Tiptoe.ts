@@ -7,7 +7,7 @@ import {InteractorInputType, InteractorTriggerType} from "InteractionKit.lspkg/C
 import {Button} from "UIKit.lspkg/Scripts/Components/Button/Button"
 import {addContentToElement} from "UIKit.lspkg/Scripts/Components/Content/ElementContentFactory"
 import {Slider} from "UIKit.lspkg/Scripts/Components/Slider/Slider"
-import {Age, Item, Route, Step, Top, findRoute, nearest, planSteps} from "./RouteLogic"
+import {Age, Item, Route, Step, Top, findRoute, nearest, planSteps, walkEnd} from "./RouteLogic"
 import {CELL, Found, Grid, SAME_HEIGHT, floorOf} from "./Surfaces"
 import * as Shapes from "./Shapes"
 
@@ -26,9 +26,27 @@ const FIRST_PRINT_AFTER_PINCH = 0.4
 const PRINT_INTERVAL = 0.4
 const FADE = 0.5
 const START_AFTER_CHANGE = 0.6
-/** Half the pinch area around the item (15 cm across). */
-const ITEM_RADIUS = 7.5
+/** The item's ring is 20 cm across; its pinch area matches. */
+const ITEM_RADIUS = 10
 const LIFT = 8
+/** The display is narrower than the camera image: closer to an edge than this is out of view. */
+const ITEM_MARGIN_X = 0.09
+const ITEM_MARGIN_Y = 0.04
+/** Twice the size the line was first drawn at. */
+const LINE_SIZE = 106
+/** The age control and its line: placed this far ahead and below eye level. */
+const PANEL_AHEAD = 75
+const PANEL_DROP = 8
+/** Panel extent round the slider (cm): the line above it, the age labels below. */
+const PANEL_TOP = 7.5
+const PANEL_BOTTOM = -5
+const PANEL_HALF_WIDTH = 23
+/** The same without the line. */
+const PANEL_SLIDER_TOP = 3
+const PANEL_SLIDER_HALF_WIDTH = 11
+const LINE_Y = 5.2
+/** Stop positions along the slider, matching the knob's travel. */
+const STOP_X = 6
 
 export const LINE_LOOK = "Look around, including the floor"
 export const LINE_PINCH = "Pinch a spot to hide something"
@@ -47,7 +65,7 @@ export type Phase = "looking" | "ready" | "hidden" | "relocating"
 
 export type SurfaceInfo = {id: number; h: number; moved: boolean; cells: {x: number; z: number}[]; foundAt: number}
 
-type Print = {obj: SceneObject; material: Material; glow: Material; step: Step}
+type Print = {obj: SceneObject; material: Material; step: Step}
 type Fading = {prints: Print[]; start: number}
 type Glow = {obj: SceneObject; material: Material; start: number}
 type Outline = {
@@ -87,6 +105,8 @@ export class Tiptoe extends BaseScriptComponent {
   answeredAt = 0
 
   private steps: Step[] = []
+  /** Where the user stood when the route was worked out. */
+  private solvedFrom = {x: 0, z: 0}
   private nextStep = 0
   private walking = false
   private nextAt = 0
@@ -95,9 +115,11 @@ export class Tiptoe extends BaseScriptComponent {
 
   private item: SceneObject
   private itemRing: SceneObject
+  private itemCore: SceneObject
+  private panelBase = vec3.zero()
+  private stops: {material: Material; label: Text}[] = []
   private hand: SceneObject
   private line: Text
-  private lineFollows = true
   private arrow: SceneObject
   private arrowTarget = ""
   private sliderHost: SceneObject
@@ -209,15 +231,21 @@ export class Tiptoe extends BaseScriptComponent {
 
   private buildItem(): void {
     this.item = Shapes.child(this.getSceneObject(), "Item")
-    const ringMaterial = Shapes.flatMaterial(this.flat, this.tint(TEAL, 0.95))
-    const core = Shapes.flatMaterial(this.flat, new vec4(1, 0.95, 0.75, 0.95))
+    // Drawn over everything, so nothing in the room or the Lens can hide the item.
+    const solid = (color: vec4) => {
+      const material = Shapes.flatMaterial(this.flat, color)
+      material.mainPass.depthTest = false
+      return material
+    }
     this.itemRing = Shapes.child(this.item, "Ring")
-    Shapes.addVisual(this.itemRing, Shapes.polyMesh(Shapes.ringPolys(5.5, 7)), ringMaterial, 30)
-    Shapes.addVisual(Shapes.child(this.item, "Core"), Shapes.polyMesh([Shapes.ellipse(0, 0, 3, 3, false)]), core, 31)
+    Shapes.addVisual(this.itemRing, Shapes.polyMesh(Shapes.ringPolys(8, ITEM_RADIUS)), solid(this.tint(TEAL, 1)), 50)
+    this.itemCore = Shapes.child(this.item, "Core")
+    const core = solid(new vec4(1, 0.95, 0.75, 1))
+    Shapes.addVisual(this.itemCore, Shapes.polyMesh([Shapes.ellipse(0, 0, 4, 4, false)]), core, 51)
 
-    const handMaterial = Shapes.flatMaterial(this.flat, this.tint(TEAL, 0.95))
-    this.hand = Shapes.child(this.item, "Handprint", new vec3(-7, 7, 0.5))
-    Shapes.addVisual(this.hand, Shapes.polyMesh(Shapes.handPolys()), handMaterial, 32)
+    this.hand = Shapes.child(this.item, "Handprint", new vec3(0, -0.8, 0.5))
+    this.hand.getTransform().setLocalScale(vec3.one().uniformScale(1.5))
+    Shapes.addVisual(this.hand, Shapes.polyMesh(Shapes.handPolys()), solid(this.tint(TEAL, 1)), 52)
     this.hand.enabled = false
 
     const sphere = Shape.createSphereShape()
@@ -232,7 +260,7 @@ export class Tiptoe extends BaseScriptComponent {
   private buildSlider(): void {
     this.sliderHost = Shapes.child(this.getSceneObject(), "AgeSliderPanel")
     const backing = Shapes.flatMaterial(this.flat, this.tint(PALE, 0.16))
-    Shapes.addVisual(Shapes.child(this.sliderHost, "Backing", new vec3(0, -0.6, -0.8)), Shapes.polyMesh([Shapes.rect(18, 7)]), backing, 40)
+    Shapes.addVisual(Shapes.child(this.sliderHost, "Backing", new vec3(0, -0.8, -0.8)), Shapes.polyMesh([Shapes.rect(19, 8)]), backing, 40)
 
     const obj = Shapes.child(this.sliderHost, "AgeSlider", new vec3(0, 0.6, 0))
     this.slider = obj.createComponent(Slider.getTypeName()) as Slider
@@ -240,14 +268,16 @@ export class Tiptoe extends BaseScriptComponent {
     this.slider.initialize()
     this.slider.resetToValue(0)
 
-    const stopMaterial = Shapes.flatMaterial(this.flat, this.tint(PALE, 0.8))
-    for (const x of [-6, 0, 6]) {
-      const stop = Shapes.child(this.sliderHost, "StopRing", new vec3(x, 0.6, 0.8))
-      Shapes.addVisual(stop, Shapes.polyMesh(Shapes.ringPolys(1.25, 1.5)), stopMaterial, 43)
-    }
+    // Three upright marks on the track, one per age.
     AGES.forEach((age, i) => {
-      Shapes.label(this.sliderHost, "Stop" + age, age === 36 ? "36 mo" : "" + age, 88, new vec3((i - 1) * 6, -2.4, 0.5))
+      const x = (i - 1) * STOP_X
+      const stop = Shapes.child(this.sliderHost, "StopMark", new vec3(x, 0.6, 1.2))
+      const material = Shapes.flatMaterial(this.flat, this.tint(PALE, 0.7))
+      Shapes.addVisual(stop, Shapes.polyMesh([Shapes.rect(0.7, 3.2)]), material, 43)
+      const label = Shapes.label(this.sliderHost, "Stop" + age, age === 36 ? "36 mo" : "" + age, 96, new vec3(x, -2.8, 0.5))
+      this.stops.push({material, label})
     })
+    this.lightStop()
 
     const commit = () => (this.commitPending = true)
     this.slider.onValueChange.add(commit)
@@ -271,7 +301,7 @@ export class Tiptoe extends BaseScriptComponent {
   }
 
   private buildLine(): void {
-    this.line = Shapes.label(this.getSceneObject(), "MessageLine", LINE_LOOK, 72, vec3.zero())
+    this.line = Shapes.label(this.getSceneObject(), "MessageLine", LINE_LOOK, LINE_SIZE, vec3.zero())
   }
 
   private buildArrow(): void {
@@ -543,7 +573,7 @@ export class Tiptoe extends BaseScriptComponent {
       this.hand.enabled = false
       this.fadeOut()
       this.placeItem(LIFT)
-      this.say(LINE_NEW_SPOT, this.itemSpot!.add(new vec3(0, LIFT + 14, 0)))
+      this.say(LINE_NEW_SPOT)
     } else if (this.state === "relocating") {
       this.state = "hidden"
       this.placeItem(0)
@@ -560,21 +590,73 @@ export class Tiptoe extends BaseScriptComponent {
   }
 
   private placeItem(lift: number): void {
-    const p = this.itemSpot!.add(new vec3(0, lift, 0))
-    this.item.getTransform().setWorldPosition(p)
-    this.item.getTransform().setWorldRotation(quat.lookAt(this.eye().sub(p).normalize(), vec3.up()))
+    this.item.getTransform().setWorldPosition(this.itemSpot!.add(new vec3(0, lift, 0)))
+    this.faceItem()
   }
 
-  /** 75 cm ahead and a little below eye level, then it stays put. */
+  private faceItem(): void {
+    const t = this.item.getTransform()
+    t.setWorldRotation(quat.lookAt(this.eye().sub(t.getWorldPosition()).normalize(), vec3.up()))
+    this.itemCore.enabled = !this.hand.enabled
+  }
+
+  /** Ahead and a little below eye level, then it stays put unless it would cover the item. */
   private placeSlider(): void {
     const camera = this.camera.getSceneObject().getTransform()
     const eye = camera.getWorldPosition()
     const back = camera.getWorldRotation().multiplyVec3(vec3.forward())
     const flat = new vec3(-back.x, 0, -back.z).normalize()
-    const at = eye.add(flat.uniformScale(75)).add(new vec3(0, -24, 0))
-    this.sliderHost.getTransform().setWorldPosition(at)
-    this.sliderHost.getTransform().setWorldRotation(quat.lookAt(eye.sub(at).normalize(), vec3.up()))
+    this.panelBase = eye.add(flat.uniformScale(PANEL_AHEAD)).add(new vec3(0, -PANEL_DROP, 0))
     this.sliderHost.enabled = true
+    this.layoutPanel()
+  }
+
+  /**
+   * Keeps the line and age control clear of the item from wherever the user stands, by sliding
+   * them up or down from where they were put. Of the heights that leave the item free and stay
+   * between eye level and the lap, takes the one that covers the fewest footprints.
+   */
+  private layoutPanel(): void {
+    const eye = this.eye()
+    const base = this.panelBase
+    const reach = Math.hypot(base.x - eye.x, base.z - eye.z)
+    const lined = this.line.getSceneObject().enabled
+    const top = lined ? PANEL_TOP : PANEL_SLIDER_TOP
+    const half = lined ? PANEL_HALF_WIDTH : PANEL_SLIDER_HALF_WIDTH
+    const item = this.item.enabled ? this.item.getTransform().getWorldPosition() : null
+    const prints = this.steps.map((step) => this.pointFor(step))
+    let best = base
+    let bestCost = Infinity
+    for (let i = 0; i <= 80; i++) {
+      // 0, 1 up, 1 down, 2 up ... 40 cm each way.
+      const dy = (i % 2 ? 1 : -1) * Math.ceil(i / 2)
+      const at = base.add(new vec3(0, dy, 0))
+      const out = eye.sub(at).normalize()
+      const right = vec3.up().cross(out).normalize()
+      const up = out.cross(right)
+      // Does the line of sight to the point cross the panel, or pass within r of it?
+      const covers = (point: vec3, radius: number) => {
+        const ray = point.sub(eye)
+        const t = at.sub(eye).dot(out) / ray.dot(out)
+        if (!(t > 0)) return false
+        const hit = eye.add(ray.uniformScale(t)).sub(at)
+        const r = radius * t
+        return Math.abs(hit.dot(right)) < half + r && hit.dot(up) > PANEL_BOTTOM - r && hit.dot(up) < top + r
+      }
+      const high = at.y + PANEL_TOP - eye.y > 0.035 * reach
+      const low = at.y + PANEL_BOTTOM - eye.y < -0.75 * reach
+      let cost = Math.abs(dy) * 0.02 + (high || low ? 100 : 0)
+      if (item && covers(item, ITEM_RADIUS + 2)) cost += 1000
+      if (this.arrow.enabled && covers(this.arrow.getTransform().getWorldPosition(), 4)) cost += 500
+      for (const print of prints) if (covers(print, 8)) cost += 1
+      if (cost < bestCost) {
+        bestCost = cost
+        best = at
+      }
+    }
+    const t = this.sliderHost.getTransform()
+    t.setWorldPosition(best)
+    t.setWorldRotation(quat.lookAt(eye.sub(best).normalize(), vec3.up()))
   }
 
   private commitAge(): void {
@@ -582,7 +664,17 @@ export class Tiptoe extends BaseScriptComponent {
     if (Math.abs(this.slider.currentValue - index / 2) > 0.001) this.slider.resetToValue(index / 2)
     if (AGES[index] === this.age) return
     this.age = AGES[index]
+    this.lightStop()
     if (this.state === "hidden" && !this.pending) this.replan(START_AFTER_CHANGE)
+  }
+
+  /** The chosen age's mark and number are bright teal; the others are dim. */
+  private lightStop(): void {
+    this.stops.forEach((stop, i) => {
+      const chosen = AGES[i] === this.age
+      stop.material.mainPass.baseColor = chosen ? this.tint(TEAL, 1) : this.tint(PALE, 0.55)
+      stop.label.textFill.color = chosen ? TEAL : new vec4(0.75, 0.8, 0.9, 1)
+    })
   }
 
   // ---------------------------------------------------------------- route
@@ -609,7 +701,7 @@ export class Tiptoe extends BaseScriptComponent {
     this.walking = false
     this.moveHost.enabled = false
     this.hand.enabled = false
-    this.say(LINE_LOOKING, this.itemSpot!.add(new vec3(0, 16, 0)))
+    this.say(LINE_LOOKING)
   }
 
   /** As the scan fills in: give the waiting answer, or replace one that no longer holds. */
@@ -619,14 +711,17 @@ export class Tiptoe extends BaseScriptComponent {
       this.pending = false
       return this.replan(START_AFTER_CHANGE)
     }
+    const shownFrom = this.solvedFrom
     const now = this.solve()
+    this.solvedFrom = shownFrom
     if (now.kind !== this.route.kind || now.ids.join() !== this.route.ids.join()) this.replan(START_AFTER_CHANGE)
   }
 
   private solve(): Route {
     const eye = this.eye()
     const current = this.route.kind === "climb" ? this.route.ids : []
-    return findRoute(this.tops(), this.itemAboveFloor(), this.age, {x: eye.x, z: eye.z}, current)
+    this.solvedFrom = {x: eye.x, z: eye.z}
+    return findRoute(this.tops(), this.itemAboveFloor(), this.age, this.solvedFrom, current)
   }
 
   /** The old prints fade and the new result starts. */
@@ -642,18 +737,57 @@ export class Tiptoe extends BaseScriptComponent {
     this.nextStep = 0
     this.walking = this.route.kind !== "none"
     this.nextAt = getTime() + delay
-    if (this.route.kind === "none") this.say(LINE_NO_ROUTE, this.itemSpot.add(new vec3(0, 16, 0)))
+    if (this.route.kind === "none") this.say(LINE_NO_ROUTE)
     else this.say("")
     console.log(`[Tiptoe] item ${item.h.toFixed(0)} cm up, ${this.age} months: ${this.route.kind} ${this.route.ids.join(">")}`)
   }
 
   /** A floor spot in view to start from, far enough from the goal to leave a walk. */
+  private obstacles(): {x: number; z: number}[] {
+    return this.grid.raised(this.floorY! + 8, this.floorY! + 90)
+  }
+
   private startSpot(): {x: number; z: number} | null {
     const floorY = this.floorY!
     const eye = this.eye()
     const tops = this.tops()
     const first = this.route.kind === "climb" ? tops.find((s) => s.id === this.route.ids[0]) : null
     const low = tops.filter((s) => !s.moved && s.h > 3)
+    // A walk along the floor should not cross a chair or stool on the way.
+    const obstacles = this.obstacles()
+    const end = first ? null : walkEnd(tops, this.itemAboveFloor(), this.solvedFrom, obstacles)
+    const inTheWay = (from: {x: number; z: number}) => {
+      if (!end) return 0
+      const dx = end.x - from.x
+      const dz = end.z - from.z
+      const length = dx * dx + dz * dz || 1
+      return obstacles.filter((o) => {
+        const k = MathUtils.clamp(((o.x - from.x) * dx + (o.z - from.z) * dz) / length, 0, 1)
+        return Math.hypot(from.x + dx * k - o.x, from.z + dz * k - o.z) < 12
+      }).length
+    }
+    // Nothing is hidden behind furniture on the display, so prints behind a chair look to be on it.
+    const square = (x: number, z: number) => Math.floor(x / 10) + "," + Math.floor(z / 10)
+    const raisedSquares = new Set(obstacles.map((o) => square(o.x, o.z)))
+    const behind = (x: number, z: number) => {
+      for (let t = 0.3; t < 0.98; t += 0.03) {
+        const h = eye.y + (floorY - eye.y) * t - floorY
+        if (h > 8 && h < 90 && raisedSquares.has(square(eye.x + (x - eye.x) * t, eye.z + (z - eye.z) * t))) return true
+      }
+      return false
+    }
+    // Footprints read as feet when the walk crosses the view, not when it runs straight along it.
+    const awkward = (from: {x: number; z: number}) => {
+      if (!end) return 0
+      const dx = end.x - from.x
+      const dz = end.z - from.z
+      const vx = end.x - eye.x
+      const vz = end.z - eye.z
+      const along = Math.abs(dx * vx + dz * vz) / (Math.hypot(dx, dz) * Math.hypot(vx, vz) || 1)
+      let hidden = 0
+      for (let i = 0; i < 6; i++) if (behind(from.x + (dx * i) / 6, from.z + (dz * i) / 6)) hidden++
+      return along * 150 + hidden * 80
+    }
     let best: {x: number; z: number} | null = null
     let bestScore = Infinity
     for (const s of tops) {
@@ -661,9 +795,10 @@ export class Tiptoe extends BaseScriptComponent {
       for (const c of s.cells) {
         const covered = low.some((t) => t.h < 80 && t.cells.some((k) => k.x === c.x && k.z === c.z))
         if (covered || !this.inView(new vec3(c.x, floorY + 1, c.z), 0.08)) continue
-        const goal = first ? nearest(first, c).distance : Math.hypot(c.x - this.itemSpot!.x, c.z - this.itemSpot!.z)
-        // Closest to the user, but with about 60 cm to walk.
-        const score = Math.hypot(c.x - eye.x, c.z - eye.z) + Math.max(0, 60 - goal) * 8
+        const to = end || this.itemSpot!
+        const goal = first ? nearest(first, c).distance : Math.hypot(c.x - to.x, c.z - to.z)
+        // Closest to the user, but with about 1.5 m to walk where the view allows it.
+        const score = Math.hypot(c.x - eye.x, c.z - eye.z) + Math.max(0, 150 - goal) * 4 + inTheWay(c) * 30 + awkward(c)
         if (score < bestScore) {
           bestScore = score
           best = c
@@ -686,13 +821,18 @@ export class Tiptoe extends BaseScriptComponent {
       const start = this.startSpot()
       // No floor in view: the arrow points down and the walk waits.
       if (!start) return this.eye().add(new vec3(0, -100, 0))
-      this.steps = planSteps(this.route, this.tops(), this.itemAboveFloor(), start)
-      if (!this.steps.length) return null
+      const item = this.itemAboveFloor()
+      this.steps = planSteps(this.route, this.tops(), item, start, this.obstacles(), this.solvedFrom)
+      // The scan has moved on since the answer: ask again rather than wait for ever.
+      if (!this.steps.length) {
+        this.replan(START_AFTER_CHANGE)
+        return null
+      }
     }
     if (this.nextStep >= this.steps.length) {
       this.walking = false
       this.hand.enabled = true
-      if (this.route.kind === "floor") this.say(LINE_FROM_FLOOR, this.itemSpot!.add(new vec3(0, 16, 0)))
+      if (this.route.kind === "floor") this.say(LINE_FROM_FLOOR)
       return null
     }
     const point = this.pointFor(this.steps[this.nextStep])
@@ -708,13 +848,11 @@ export class Tiptoe extends BaseScriptComponent {
   private land(step: Step): void {
     const obj = Shapes.child(this.getSceneObject(), "Print" + this.prints.length)
     const material = Shapes.flatMaterial(this.flat, this.tint(TEAL, 0.95))
-    const glow = Shapes.flatMaterial(this.flat, this.tint(TEAL, 0.22))
     Shapes.addVisual(Shapes.child(obj, "Foot"), Shapes.polyMesh(Shapes.footprintPolys(step.side)), material, 7)
-    Shapes.addVisual(Shapes.child(obj, "Glow"), Shapes.polyMesh(Shapes.footprintPolys(step.side, 1.35, -0.2)), glow, 6)
     const position = this.pointFor(step)
     obj.getTransform().setWorldPosition(position)
     obj.getTransform().setWorldRotation(quat.angleAxis(Math.atan2(-step.headingX, -step.headingZ), vec3.up()))
-    this.prints.push({obj, material, glow, step})
+    this.prints.push({obj, material, step})
     this.tap(position)
 
     // Steps on furniture can be pinched; the surface holding the item can't be moved away.
@@ -765,7 +903,6 @@ export class Tiptoe extends BaseScriptComponent {
       }
       f.prints.forEach((p) => {
         p.material.mainPass.baseColor = this.tint(TEAL, 0.95 * (1 - t))
-        p.glow.mainPass.baseColor = this.tint(TEAL, 0.22 * (1 - t))
       })
       return true
     })
@@ -773,11 +910,11 @@ export class Tiptoe extends BaseScriptComponent {
 
   // ---------------------------------------------------------------- view
 
-  private inView(point: vec3, margin: number): boolean {
+  private inView(point: vec3, margin: number, marginY: number = margin): boolean {
     const local = this.camera.getSceneObject().getTransform().getInvertedWorldTransform().multiplyPoint(point)
     if (local.z >= 0) return false
     const screen = this.camera.worldSpaceToScreenSpace(point)
-    return screen.x > margin && screen.x < 1 - margin && screen.y > margin && screen.y < 1 - margin
+    return screen.x > margin && screen.x < 1 - margin && screen.y > marginY && screen.y < 1 - marginY
   }
 
   /** Arrow at the edge of view towards the point, with one tap from that direction. */
@@ -790,7 +927,7 @@ export class Tiptoe extends BaseScriptComponent {
     const cameraTransform = this.camera.getSceneObject().getTransform()
     const local = cameraTransform.getInvertedWorldTransform().multiplyPoint(point)
     const angle = Math.atan2(local.y, local.x)
-    const edge = new vec3(Math.cos(angle) * 21, Math.sin(angle) * 21, -75)
+    const edge = new vec3(Math.cos(angle) * 17, Math.sin(angle) * 17, -75)
     const t = this.arrow.getTransform()
     t.setWorldPosition(cameraTransform.getWorldTransform().multiplyPoint(edge))
     t.setWorldRotation(cameraTransform.getWorldRotation().multiply(quat.angleAxis(angle, vec3.forward())))
@@ -819,43 +956,47 @@ export class Tiptoe extends BaseScriptComponent {
 
     let offView = this.walk(now)
     let target = "walk"
-    if (!offView && !this.walking && this.state === "hidden" && this.prints.length) {
-      // The finished route is out of view altogether: point back to it.
-      const seen = this.inView(this.itemSpot!, 0) || this.prints.some((p) => this.inView(p.obj.getTransform().getWorldPosition(), 0))
-      if (!seen) {
-        offView = this.itemSpot
-        target = "route"
+    if (this.item.enabled) {
+      this.faceItem()
+      // An item out of view is always pointed at, unless the arrow is waiting on the walk.
+      const at = this.item.getTransform().getWorldPosition()
+      if (!offView && !this.inView(at, ITEM_MARGIN_X, ITEM_MARGIN_Y)) {
+        offView = at
+        target = "item"
       }
     }
     this.pointAt(offView, target)
+    if (this.sliderHost.enabled) this.layoutPanel()
 
     this.updateGlows(now)
     this.updateFading(now)
-    this.followPrompt()
+    this.placeLine()
   }
 
   // ---------------------------------------------------------------- text
 
-  /** With no spot given, the line floats low in view; otherwise it stays by what it is about. */
-  private say(text: string, at: vec3 | null = null): void {
+  private say(text: string): void {
     this.line.text = text
     this.line.getSceneObject().enabled = text.length > 0
-    this.lineFollows = at === null
-    if (!at) return
-    this.line.getSceneObject().getTransform().setWorldPosition(at)
-    this.face(this.line.getSceneObject(), at)
+    this.placeLine()
   }
 
-  private followPrompt(): void {
+  /** One line: above the age control once there is one, before that low in view. */
+  private placeLine(): void {
     if (this.state === "looking" || this.state === "ready") {
-      this.say(this.state === "looking" ? LINE_LOOK : LINE_PINCH)
+      this.line.text = this.state === "looking" ? LINE_LOOK : LINE_PINCH
+      this.line.getSceneObject().enabled = true
     }
-    if (!this.lineFollows || !this.line.getSceneObject().enabled) return
-    const head = this.camera.getSceneObject().getTransform()
-    const t = this.line.getSceneObject().getTransform()
-    t.setWorldPosition(head.getWorldTransform().multiplyPoint(new vec3(0, -14, -90)))
-    t.setWorldRotation(head.getWorldRotation())
-    t.setWorldScale(vec3.one())
+    const line = this.line.getSceneObject().getTransform()
+    if (this.sliderHost.enabled) {
+      const panel = this.sliderHost.getTransform()
+      line.setWorldPosition(panel.getWorldTransform().multiplyPoint(new vec3(0, LINE_Y, 0)))
+      line.setWorldRotation(panel.getWorldRotation())
+    } else {
+      const head = this.camera.getSceneObject().getTransform()
+      line.setWorldPosition(head.getWorldTransform().multiplyPoint(new vec3(0, -12, -PANEL_AHEAD)))
+      line.setWorldRotation(head.getWorldRotation())
+    }
   }
 
   private tint(color: vec4, alpha: number): vec4 {

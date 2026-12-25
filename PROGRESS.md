@@ -7,13 +7,17 @@ furniture of v1 (tag `v1-marked-furniture`). `main` is unchanged by this work.
 ## Done
 - World Query scan, level surfaces, route rules, footprints, age slider, move and restore,
   hide again, out-of-view arrow.
-- LEAF: 20 of 20 runs passed across Colorful Home and Sunlit Room (devpost/test-results.md).
-- Unit tests 16/16.
+- Visual fixes (item, text, age control, footprints, end of walk), checked by screenshot in both
+  rooms at 18, 24 and 36 (devpost/screenshots/room-scan/).
+- LEAF: all criteria passed in both rooms afterwards (devpost/test-results.md).
+- Unit tests 18/18.
 - One approved change to the brief: criterion 2 (recorded in devpost/design-brief.md).
 
 ## Left for you
+- Decide on the dining table answer in Colorful Home (devpost/test-results.md, "Open").
+- Approve or reject the age control sliding up and down (devpost/design-brief.md).
 - Try the journey by hand with the mouse in Interactive Preview.
-- Look at it: the tests read scene state, not what is drawn.
+- Look at it moving: the tests read scene state, and the screenshots are stills.
 - Write the README "About" section.
 - Push when ready, then record the video and make the repo public (brief, "After the build").
 
