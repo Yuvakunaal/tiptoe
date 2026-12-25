@@ -160,3 +160,20 @@ export function planSteps(
   }
   return steps
 }
+
+/**
+ * What the Lens shows. A climb that stops short is only shown at 18 months, and only when 24 months
+ * would get there, so "Now try 24 months" is never offered for a room with no route.
+ */
+export function planRoute(
+  surfaces: Surface[],
+  target: Surface,
+  age: Age,
+  start: {x: number; d: number},
+  currentIds: string[] = []
+): {route: Route; steps: Step[]} {
+  const route = findRoute(surfaces, target, age, start, currentIds)
+  const shown = route.reaches || (age === 18 && route.ids.length > 0 && findRoute(surfaces, target, 24, start).reaches)
+  if (!shown) return {route: {ids: [], reaches: false}, steps: []}
+  return {route, steps: planSteps(route, surfaces, target, start)}
+}

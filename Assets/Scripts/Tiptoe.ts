@@ -5,7 +5,7 @@ import {InteractorEvent} from "InteractionKit.lspkg/Core/Interactor/InteractorEv
 import {Button} from "UIKit.lspkg/Scripts/Components/Button/Button"
 import {addContentToElement} from "UIKit.lspkg/Scripts/Components/Content/ElementContentFactory"
 import {Slider} from "UIKit.lspkg/Scripts/Components/Slider/Slider"
-import {Age, Route, Step, Surface, findRoute, planSteps} from "./RouteLogic"
+import {Age, Route, Step, Surface, planRoute} from "./RouteLogic"
 import * as Shapes from "./Shapes"
 
 const FLOOR_Y = -160 // eye height 160 cm: the world origin is where the head starts
@@ -422,15 +422,11 @@ export class Tiptoe extends BaseScriptComponent {
     const surfaces = this.blocks.map((b) => this.surfaceOf(b))
     const p = this.medicineBox.getTransform().getWorldPosition()
     const target: Surface = {id: "box", x: p.x, d: -p.z, halfW: 8, halfD: 5, h: TARGET_HEIGHT}
-    const route = findRoute(surfaces, target, this.age, START, this.route.reaches ? this.route.ids : [])
-    // A climb that stops short is only shown at 18 months, and only when 24 months would get there,
-    // so "Now try 24 months" is never offered for a room with no route.
-    const shown = route.reaches || (this.age === 18 && route.ids.length > 0 && findRoute(surfaces, target, 24, START).reaches)
-    const steps = shown ? planSteps(route, surfaces, target, START) : []
+    const {route, steps} = planRoute(surfaces, target, this.age, START, this.route.reaches ? this.route.ids : [])
     const signature = steps.length
       ? route.reaches + ":" + steps.map((s) => `${Math.round(s.x)},${Math.round(s.d)},${s.h}`).join(";")
       : "none"
-    return {route: shown ? route : {ids: [], reaches: false}, steps, signature}
+    return {route, steps, signature}
   }
 
   private showRoute(delay: number): void {
