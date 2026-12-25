@@ -1,5 +1,5 @@
 // Route rules from devpost/design-brief.md. Pure functions, no scene access.
-// Units are cm. x = right, d = distance in front of the user's start spot, h = height above the floor.
+// Units are cm. x and z are the world floor plane, h is height above the floor.
 // These numbers are the brief's assumptions, not research facts.
 
 export type Age = 18 | 24 | 36
@@ -11,169 +11,210 @@ export const RULES: Record<number, {maxStep: number; reach: number}> = {
 }
 
 export const MAX_GAP = 30
+export const REACH_SIDE = 30
+/** A child facing a wall stands at least this far out from it. */
+const STANDING_ROOM = 14
+/** Surfaces this close to the floor's height are the floor. */
+const FLOOR_BAND = 3
+const CELL = 10
 
-/** A climbable top surface (or the target): an axis-aligned rectangle seen from above. */
-export type Surface = {id: string; x: number; d: number; halfW: number; halfD: number; h: number}
+export type Pt = {x: number; z: number}
+export type Top = {id: number; h: number; cells: Pt[]; moved: boolean}
+/** facing = the way out of the wall or side the item is on; the child cannot stand behind it. */
+export type Item = {x: number; z: number; h: number; facing?: Pt}
 
 export type Route = {
-  /** Surfaces climbed, in order. The floor is implied before the first one. */
-  ids: string[]
-  /** True when the last surface lets the child reach the target. */
-  reaches: boolean
+  /** floor = within reach from the floor, climb = up the listed surfaces, none = no route. */
+  kind: "floor" | "climb" | "none"
+  ids: number[]
 }
 
-export function gapBetween(a: Surface, b: Surface): number {
-  const dx = Math.max(0, Math.abs(a.x - b.x) - a.halfW - b.halfW)
-  const dd = Math.max(0, Math.abs(a.d - b.d) - a.halfD - b.halfD)
-  return Math.sqrt(dx * dx + dd * dd)
+/** Distance from a point to a square of the grid. */
+function toCell(p: Pt, c: Pt): number {
+  return Math.hypot(Math.max(0, Math.abs(p.x - c.x) - CELL / 2), Math.max(0, Math.abs(p.z - c.z) - CELL / 2))
 }
 
-function canReach(s: Surface, target: Surface, age: Age): boolean {
-  return s.h + RULES[age].reach >= target.h && gapBetween(s, target) <= MAX_GAP
-}
-
-/** from = null means the floor, which touches every surface. */
-function canClimb(from: Surface | null, to: Surface, age: Age): boolean {
-  const fromH = from ? from.h : 0
-  if (to.h - fromH > RULES[age].maxStep) return false
-  return from === null || gapBetween(from, to) <= MAX_GAP
-}
-
-/** Length of the walk from the start spot, used to break ties between routes with equal hops. */
-function length(start: {x: number; d: number}, path: Surface[], target: Surface): number {
-  let prev = start
-  let total = 0
-  for (const s of path) {
-    total += Math.hypot(s.x - prev.x, s.d - prev.d)
-    prev = s
-  }
-  return total + Math.hypot(target.x - prev.x, target.d - prev.d)
-}
-
-function allPaths(surfaces: Surface[], age: Age): Surface[][] {
-  const out: Surface[][] = []
-  const walk = (path: Surface[]) => {
-    const last = path.length ? path[path.length - 1] : null
-    for (const s of surfaces) {
-      // Only climb upward or sideways; a child does not go down to get higher.
-      if (path.indexOf(s) >= 0 || (last && s.h < last.h) || !canClimb(last, s, age)) continue
-      const next = path.concat([s])
-      out.push(next)
-      walk(next)
+/** The square of a surface nearest to a point. */
+export function nearest(s: Top, p: Pt): {cell: Pt; distance: number} {
+  let cell = s.cells[0]
+  let distance = Infinity
+  let centre = Infinity
+  for (const c of s.cells) {
+    const d = toCell(p, c)
+    const m = Math.hypot(p.x - c.x, p.z - c.z)
+    if (d < distance || (d === distance && m < centre)) {
+      cell = c
+      distance = d
+      centre = m
     }
   }
-  walk([])
-  return out
+  return {cell, distance}
 }
 
-function stillWorks(ids: string[], surfaces: Surface[], target: Surface, age: Age): boolean {
-  let prev: Surface | null = null
+/** True when some part of a is within the gap limit of some part of b, edge to edge. */
+export function close(a: Top, b: Top): boolean {
+  const near = MAX_GAP + CELL
+  const box = (s: Top) => ({
+    x0: Math.min(...s.cells.map((c) => c.x)),
+    x1: Math.max(...s.cells.map((c) => c.x)),
+    z0: Math.min(...s.cells.map((c) => c.z)),
+    z1: Math.max(...s.cells.map((c) => c.z)),
+  })
+  const p = box(a)
+  const q = box(b)
+  if (q.x0 - p.x1 > near || p.x0 - q.x1 > near || q.z0 - p.z1 > near || p.z0 - q.z1 > near) return false
+  for (const c of a.cells) {
+    for (const d of b.cells) {
+      const gx = Math.max(0, Math.abs(c.x - d.x) - CELL)
+      const gz = Math.max(0, Math.abs(c.z - d.z) - CELL)
+      if (gx * gx + gz * gz <= MAX_GAP * MAX_GAP) return true
+    }
+  }
+  return false
+}
+
+/** How far to look on each side of a gap in the scan. */
+const HOLE = 40
+
+/** True under a square, or inside a gap with squares on all four sides: a scan hole is not an opening. */
+function covered(p: Pt, cells: Pt[]): boolean {
+  let sides = 0
+  for (const c of cells) {
+    const dx = c.x - p.x
+    const dz = c.z - p.z
+    if (toCell(p, c) === 0) return true
+    if (Math.abs(dz) <= CELL / 2 && Math.abs(dx) <= HOLE) sides |= dx > 0 ? 1 : 2
+    if (Math.abs(dx) <= CELL / 2 && Math.abs(dz) <= HOLE) sides |= dz > 0 ? 4 : 8
+  }
+  return sides === 15
+}
+
+/** Where a child on the floor can stand to get at the item: open floor within 30 cm sideways. */
+export function floorSpot(surfaces: Top[], item: Item, from: Pt): Pt | null {
+  // A surface between the floor and the item is in the way of anyone standing under it.
+  const under = surfaces.filter((s) => !s.moved && s.h > FLOOR_BAND && s.h <= item.h + FLOOR_BAND)
+  const cells = under.reduce((all: Pt[], s) => all.concat(s.cells), [])
+  const open = (p: Pt) => !covered(p, cells)
+  const facing = Math.atan2(from.z - item.z, from.x - item.x)
+  for (const radius of [0, 10, STANDING_ROOM, 20, REACH_SIDE]) {
+    // Try the side nearest the start first.
+    for (let i = 0; i < 16; i++) {
+      const turn = ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI) / 8
+      const p = {x: item.x + radius * Math.cos(facing + turn), z: item.z + radius * Math.sin(facing + turn)}
+      const out = item.facing ? (p.x - item.x) * item.facing.x + (p.z - item.z) * item.facing.z : STANDING_ROOM
+      if (out >= STANDING_ROOM && open(p)) return p
+    }
+  }
+  return null
+}
+
+function reachesFrom(s: Top, item: Item, age: Age): boolean {
+  return item.h <= s.h + RULES[age].reach && nearest(s, item).distance <= REACH_SIDE
+}
+
+function climbable(surfaces: Top[]): Top[] {
+  return surfaces.filter((s) => !s.moved && s.h > FLOOR_BAND)
+}
+
+/** from = null is the floor, which touches every surface. */
+function canClimb(from: Top | null, to: Top, age: Age): boolean {
+  if (to.h - (from ? from.h : 0) > RULES[age].maxStep) return false
+  return from === null || close(from, to)
+}
+
+function stillWorks(ids: number[], surfaces: Top[], item: Item, age: Age): boolean {
+  let prev: Top | null = null
   for (const id of ids) {
-    const s = surfaces.filter((c) => c.id === id)[0]
+    const s = surfaces.find((c) => c.id === id)
     if (!s || !canClimb(prev, s, age)) return false
     prev = s
   }
-  return prev !== null && canReach(prev, target, age)
+  return prev !== null && reachesFrom(prev, item, age)
 }
 
-/**
- * Fewest hops wins, then shortest. The current route is kept while it still works.
- * When nothing reaches, returns the highest partial climb (reaches = false).
- */
-export function findRoute(
-  surfaces: Surface[],
-  target: Surface,
-  age: Age,
-  start: {x: number; d: number},
-  currentIds: string[] = []
-): Route {
-  if (currentIds.length && stillWorks(currentIds, surfaces, target, age)) {
-    return {ids: currentIds.slice(), reaches: true}
+/** Fewest hops wins, then shortest. The current route is kept while it still works. */
+export function findRoute(surfaces: Top[], item: Item, age: Age, start: Pt, currentIds: number[] = []): Route {
+  if (item.h <= RULES[age].reach && floorSpot(surfaces, item, start)) return {kind: "floor", ids: []}
+  const tops = climbable(surfaces)
+  if (currentIds.length && stillWorks(currentIds, tops, item, age)) return {kind: "climb", ids: currentIds.slice()}
+
+  type Path = {ids: number[]; last: Top | null; at: Pt; length: number}
+  let frontier: Path[] = [{ids: [], last: null, at: start, length: 0}]
+  const done = new Set<number>()
+  while (frontier.length) {
+    // One more hop from every path, keeping the shortest way to each surface.
+    const next = new Map<number, Path>()
+    for (const path of frontier) {
+      for (const s of tops) {
+        if (done.has(s.id) || !canClimb(path.last, s, age)) continue
+        const at = nearest(s, path.at).cell
+        const length = path.length + Math.hypot(at.x - path.at.x, at.z - path.at.z)
+        const best = next.get(s.id)
+        if (!best || length < best.length) next.set(s.id, {ids: path.ids.concat([s.id]), last: s, at, length})
+      }
+    }
+    frontier = []
+    next.forEach((p) => {
+      done.add(p.last!.id)
+      frontier.push(p)
+    })
+    const total = (p: Path) => p.length + Math.hypot(item.x - p.at.x, item.z - p.at.z)
+    const goals = frontier.filter((p) => reachesFrom(p.last!, item, age)).sort((a, b) => total(a) - total(b))
+    if (goals.length) return {kind: "climb", ids: goals[0].ids}
   }
-  const paths = allPaths(surfaces, age)
-  const full = paths.filter((p) => canReach(p[p.length - 1], target, age))
-  full.sort((a, b) => a.length - b.length || length(start, a, target) - length(start, b, target))
-  if (full.length) return {ids: full[0].map((s) => s.id), reaches: true}
-
-  const top = (p: Surface[]) => p[p.length - 1].h
-  paths.sort((a, b) => top(b) - top(a) || a.length - b.length || length(start, a, target) - length(start, b, target))
-  return {ids: paths.length ? paths[0].map((s) => s.id) : [], reaches: false}
+  return {kind: "none", ids: []}
 }
 
-/** on = the surface the print is on; null is the floor. */
-export type Step = {x: number; d: number; h: number; headingX: number; headingD: number; side: number; on: string | null}
+/** on = id of the surface the print is on; 0 is the floor. */
+export type Step = {x: number; z: number; h: number; headingX: number; headingZ: number; side: number; on: number}
 
 const STRIDE = 16
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
-
-function inset(s: Surface, p: {x: number; d: number}, margin: number) {
-  const mx = Math.min(margin, s.halfW)
-  const md = Math.min(margin, s.halfD)
-  return {x: clamp(p.x, s.x - s.halfW + mx, s.x + s.halfW - mx), d: clamp(p.d, s.d - s.halfD + md, s.d + s.halfD - md)}
-}
 
 /** Footprint positions along the floor and across each surface of the route. */
-export function planSteps(
-  route: Route,
-  surfaces: Surface[],
-  target: Surface,
-  start: {x: number; d: number}
-): Step[] {
-  const path = route.ids.map((id) => surfaces.filter((s) => s.id === id)[0])
-  if (!path.length) return []
+export function planSteps(route: Route, surfaces: Top[], item: Item, start: Pt): Step[] {
   const steps: Step[] = []
-  const addLeg = (a: {x: number; d: number}, b: {x: number; d: number}, h: number, on: string | null) => {
+  const addLeg = (a: Pt, b: Pt, h: number, on: number, surface: Top | null) => {
     const dx = b.x - a.x
-    const dd = b.d - a.d
-    const len = Math.hypot(dx, dd)
+    const dz = b.z - a.z
+    const len = Math.hypot(dx, dz)
+    const toItem = Math.hypot(item.x - a.x, item.z - a.z) || 1
+    const headingX = len > 0.01 ? dx / len : (item.x - a.x) / toItem
+    const headingZ = len > 0.01 ? dz / len : (item.z - a.z) / toItem
     const count = Math.max(2, Math.round(len / STRIDE) + 1)
     for (let i = 0; i < count; i++) {
       const t = i / (count - 1)
-      steps.push({
-        x: a.x + dx * t,
-        d: a.d + dd * t,
-        h: h,
-        headingX: len > 0.01 ? dx / len : 0,
-        headingD: len > 0.01 ? dd / len : 1,
-        side: steps.length % 2 === 0 ? -1 : 1,
-        on,
-      })
+      let p = {x: a.x + dx * t, z: a.z + dz * t}
+      // Keep every print on a square that was really seen.
+      if (surface) {
+        const n = nearest(surface, p)
+        if (n.distance > 0) p = n.cell
+      }
+      steps.push({x: p.x, z: p.z, h, headingX, headingZ, side: steps.length % 2 === 0 ? -1 : 1, on})
     }
   }
 
-  // Floor: from the start spot to just short of the first surface.
-  const edge = inset(path[0], start, 0)
-  const toEdge = Math.hypot(edge.x - start.x, edge.d - start.d)
-  const short = toEdge > 0.01 ? Math.max(0, toEdge - 8) / toEdge : 0
-  addLeg(start, {x: start.x + (edge.x - start.x) * short, d: start.d + (edge.d - start.d) * short}, 0, null)
+  if (route.kind === "floor") {
+    const spot = floorSpot(surfaces, item, start)
+    if (spot) addLeg(start, spot, 0, 0, null)
+    return steps
+  }
+  if (route.kind !== "climb") return steps
 
-  let prev: {x: number; d: number} = start
+  const path = route.ids.map((id) => surfaces.find((s) => s.id === id)!)
+  // Floor: up to just short of the first surface.
+  const edge = nearest(path[0], start).cell
+  const toEdge = Math.hypot(edge.x - start.x, edge.z - start.z)
+  const short = toEdge > 0.01 ? Math.max(0, toEdge - 12) / toEdge : 0
+  addLeg(start, {x: start.x + (edge.x - start.x) * short, z: start.z + (edge.z - start.z) * short}, 0, 0, null)
+
+  let prev: Pt = start
   for (let i = 0; i < path.length; i++) {
     const s = path[i]
-    const next = i + 1 < path.length ? path[i + 1] : target
-    const entry = inset(s, prev, 7)
-    let exit = inset(s, next, 7)
-    // Keep at least a short walk on every surface so the climb reads clearly.
-    if (Math.hypot(exit.x - entry.x, exit.d - entry.d) < 12) exit = inset(s, {x: s.x, d: s.d + 8}, 7)
-    addLeg(entry, exit, s.h, s.id)
+    const entry = nearest(s, prev).cell
+    const goal = i + 1 < path.length ? nearest(path[i + 1], entry).cell : item
+    const exit = nearest(s, goal).cell
+    addLeg(entry, exit, s.h, s.id, s)
     prev = exit
   }
   return steps
-}
-
-/**
- * What the Lens shows. A climb that stops short is only shown at 18 months, and only when 24 months
- * would get there, so "Now try 24 months" is never offered for a room with no route.
- */
-export function planRoute(
-  surfaces: Surface[],
-  target: Surface,
-  age: Age,
-  start: {x: number; d: number},
-  currentIds: string[] = []
-): {route: Route; steps: Step[]} {
-  const route = findRoute(surfaces, target, age, start, currentIds)
-  const shown = route.reaches || (age === 18 && route.ids.length > 0 && findRoute(surfaces, target, 24, start).reaches)
-  if (!shown) return {route: {ids: [], reaches: false}, steps: []}
-  return {route, steps: planSteps(route, surfaces, target, start)}
 }

@@ -1,58 +1,137 @@
 // Run from the repo root: node --test tests/route.test.ts
-// The room below copies the positions in Assets/Scene.scene and the sizes in Tiptoe.ts.
 import {test} from "node:test"
 import assert from "node:assert/strict"
-import {planRoute} from "../Assets/Scripts/RouteLogic.ts"
-import type {Age, Surface} from "../Assets/Scripts/RouteLogic.ts"
+import {findRoute, planSteps, nearest} from "../Assets/Scripts/RouteLogic.ts"
+import type {Age, Item, Top} from "../Assets/Scripts/RouteLogic.ts"
+import {Grid, floorOf} from "../Assets/Scripts/Surfaces.ts"
 
-const START = {x: -55, d: 280}
-const BOX: Surface = {id: "box", x: -55, d: 346, halfW: 8, halfD: 5, h: 170}
-const CHAIR: Surface = {id: "chair", x: -12, d: 310, halfW: 19, halfD: 19, h: 45}
-const TOYBOX: Surface = {id: "toybox", x: 45, d: 310, halfW: 23, halfD: 18, h: 45}
-const COUNTER: Surface = {id: "counter", x: 10, d: 357.5, halfW: 50, halfD: 27.5, h: 95}
-
-/** Dragged towards the viewer, more than 30 cm from the counter. */
-const away = (s: Surface): Surface => ({...s, d: 255})
-
-const room = (chair = CHAIR, toyBox = TOYBOX) => [chair, toyBox, COUNTER]
-const plan = (surfaces: Surface[], age: Age, current: string[] = []) => planRoute(surfaces, BOX, age, START, current)
-
-test("18 months: climbs the chair and stops short", () => {
-  const {route, steps} = plan(room(), 18)
-  assert.deepEqual(route, {ids: ["chair"], reaches: false})
-  assert.equal(Math.max(...steps.map((s) => s.h)), CHAIR.h)
-})
-
-for (const age of [24, 36] as Age[]) {
-  test(`${age} months: chair, then counter, reaches the box`, () => {
-    const {route, steps} = plan(room(), age)
-    assert.deepEqual(route, {ids: ["chair", "counter"], reaches: true})
-    assert.equal(Math.max(...steps.map((s) => s.h)), COUNTER.h)
-  })
+/** A flat rectangle of 10 cm squares, from its corner. */
+function top(id: number, h: number, x0: number, z0: number, w: number, d: number, moved = false): Top {
+  const cells = []
+  for (let x = x0 + 5; x < x0 + w; x += 10) for (let z = z0 + 5; z < z0 + d; z += 10) cells.push({x, z})
+  return {id, h, cells, moved}
 }
 
-test("chair moved: goes by the toy box", () => {
-  assert.deepEqual(plan(room(away(CHAIR)), 24, ["chair", "counter"]).route, {ids: ["toybox", "counter"], reaches: true})
+const START = {x: 0, z: 0}
+// A 45 cm seat, then an 85 cm table 20 cm past it.
+const SEAT = top(1, 45, 100, 0, 40, 40)
+const TABLE = top(2, 85, 160, 0, 80, 60)
+const ROOM = [SEAT, TABLE]
+/** 50 cm in from the table's near edge, 175 cm up. */
+const HIGH: Item = {x: 215, z: 20, h: 175}
+const route = (item: Item, age: Age, room = ROOM, current: number[] = []) => findRoute(room, item, age, START, current)
+
+test("climbs seat then table to a high spot", () => {
+  for (const age of [18, 24, 36] as Age[]) assert.deepEqual(route(HIGH, age), {kind: "climb", ids: [1, 2]})
 })
 
-for (const age of [18, 24, 36] as Age[]) {
-  test(`no route at ${age} months with chair and toy box away: no footprints`, () => {
-    assert.deepEqual(plan(room(away(CHAIR), away(TOYBOX)), age), {route: {ids: [], reaches: false}, steps: []})
-  })
+test("within reach from the floor at 36 months, a climb at 18", () => {
+  const item = {x: 165, z: 0, h: 105}
+  assert.equal(route(item, 36).kind, "floor")
+  assert.deepEqual(route(item, 18), {kind: "climb", ids: [1]})
+})
+
+test("reach from the floor is no more than 30 cm sideways over a low surface", () => {
+  assert.equal(route({x: 200, z: 30, h: 90}, 36).kind, "climb")
+  assert.equal(route({x: 170, z: 30, h: 90}, 36).kind, "floor")
+})
+
+test("no standing in a narrow slot between furniture and a wall", () => {
+  const sideboard = top(5, 37, 100, 0, 200, 40)
+  // The wall is 13 cm past the back of the sideboard's scanned squares.
+  const item = {x: 200, z: 53, h: 105, facing: {x: 0, z: -1}}
+  assert.deepEqual(route(item, 36, [sideboard]), {kind: "climb", ids: [5]})
+})
+
+test("a 50 cm step is too high at 18 months", () => {
+  const room = [top(1, 48, 100, 0, 40, 40)]
+  const item = {x: 120, z: 20, h: 143}
+  assert.equal(route(item, 18, room).kind, "none")
+  assert.equal(route(item, 24, room).kind, "climb")
+})
+
+test("a gap over 30 cm is not crossed", () => {
+  assert.equal(route(HIGH, 36, [SEAT, top(2, 85, 180, 0, 80, 60)]).kind, "none")
+})
+
+test("moved surfaces are not climbed", () => {
+  assert.equal(route(HIGH, 36, [{...SEAT, moved: true}, TABLE]).kind, "none")
+})
+
+test("fewest hops wins, and the current route is kept while it works", () => {
+  const two = top(3, 45, 100, -60, 40, 40)
+  const other = top(4, 45, 150, 70, 40, 40)
+  const room = [SEAT, TABLE, two, other]
+  const first = route(HIGH, 24, room)
+  assert.equal(first.ids.length, 2)
+  assert.deepEqual(route(HIGH, 24, room, [4, 2]).ids, [4, 2])
+  assert.deepEqual(route(HIGH, 24, [SEAT, TABLE, {...other, moved: true}], [4, 2]).ids, [1, 2])
+})
+
+test("a spot nothing reaches", () => {
+  assert.equal(route({x: 200, z: 30, h: 260}, 36).kind, "none")
+  assert.deepEqual(planSteps({kind: "none", ids: []}, ROOM, HIGH, START), [])
+})
+
+test("prints on a surface sit on squares that were seen", () => {
+  const r = route(HIGH, 24)
+  for (const s of planSteps(r, ROOM, HIGH, START)) {
+    if (s.on) assert.equal(nearest(ROOM.find((t) => t.id === s.on)!, s).distance, 0)
+    else assert.equal(s.h, 0)
+  }
+})
+
+function scan(grid: Grid, y: number, x0: number, z0: number, w: number, d: number) {
+  for (let x = x0 + 5; x < x0 + w; x += 10) for (let z = z0 + 5; z < z0 + d; z += 10) grid.add(x, y, z)
 }
 
-test("18 months: a short climb is not shown when 24 months could not get there either", () => {
-  const farCounter = {...COUNTER, d: 600}
-  assert.deepEqual(plan([CHAIR, TOYBOX, farCounter], 18).steps, [])
+test("surfaces are separated by height and connection; small patches are ignored", () => {
+  const grid = new Grid()
+  scan(grid, -135, 0, 0, 100, 100) // floor
+  scan(grid, -90, 0, 120, 30, 30)
+  scan(grid, -90, 80, 120, 30, 30) // same height, not connected
+  scan(grid, -40, 0, 200, 10, 40) // too narrow
+  const found = grid.surfaces()
+  assert.equal(found.length, 3)
+  assert.equal(floorOf(found)!.y, -135)
+  assert.ok(found.every((s) => s.isNew))
 })
 
-test("keeps the current route while it still works", () => {
-  // With both blocks in place the chair route is preferred, but the toy box route is already showing.
-  assert.deepEqual(plan(room(), 24).route.ids, ["chair", "counter"])
-  assert.deepEqual(plan(room(), 24, ["toybox", "counter"]).route.ids, ["toybox", "counter"])
-  assert.deepEqual(plan(room(), 36, ["toybox", "counter"]).route.ids, ["toybox", "counter"])
+test("ids and moved state stay as the scan grows", () => {
+  const grid = new Grid()
+  scan(grid, -90, 0, 0, 30, 30)
+  const id = grid.surfaces()[0].id
+  grid.setMoved(id, true)
+  scan(grid, -89, 30, 0, 30, 30)
+  const after = grid.surfaces()
+  assert.equal(after.length, 1)
+  assert.deepEqual([after[0].id, after[0].moved, after[0].isNew, after[0].cells.length], [id, true, false, 18])
 })
 
-test("drops the current route once it stops working", () => {
-  assert.deepEqual(plan(room(CHAIR, away(TOYBOX)), 24, ["toybox", "counter"]).route.ids, ["chair", "counter"])
+test("a gap in the scan of a table top is not a place to reach up through", () => {
+  // Two pieces of one table with a 20 x 30 cm unscanned patch between them.
+  const ring = [
+    top(5, 72, 100, 0, 30, 90),
+    top(6, 73, 150, 0, 30, 90),
+    top(7, 72, 130, 0, 20, 30),
+    top(8, 73, 130, 60, 20, 30),
+  ]
+  assert.notEqual(route({x: 140, z: 45, h: 73}, 36, ring).kind, "floor")
+})
+
+test("a table top scanned with a gap in it still needs a climb to its middle", () => {
+  const grid = new Grid()
+  scan(grid, -60, 0, 0, 80, 120)
+  // The same table, but the scan missed a 20 x 20 cm patch beside the item.
+  for (let x = 0; x < 80; x += 10) {
+    for (let z = 0; z < 120; z += 10) {
+      if (x >= 20 && x < 40 && z >= 50 && z < 70) continue
+      grid.add(200 + x + 5, -60, z + 5)
+    }
+  }
+  const gappy = grid.surfaces().find((s) => s.cells.some((c) => c.x > 200))!
+  assert.equal(gappy.cells.length, 92)
+  const table = top(gappy.id, 73, 0, 0, 10, 10)
+  table.cells = gappy.cells
+  assert.notEqual(route({x: 245, z: 60, h: 73}, 36, [table]).kind, "floor")
 })

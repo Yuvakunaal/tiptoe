@@ -30,15 +30,7 @@
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
     camera: false
-    chair: false
-    counter: false
     flat: false
-    medicineBox: false
-    printRoot: false
-    shelf: false
-    sliderHost: false
-    tabHost: false
-    toyBox: false
   ScriptTypesHidden:
     {}
   ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
@@ -50,25 +42,9 @@
   DefaultScriptInputs:
     - camera: !<reference.Camera> 00000000-0000-0000-0000-000000000000
       flat: !<reference.Material> 00000000-0000-0000-0000-000000000000
-      counter: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
-      chair: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
-      toyBox: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
-      shelf: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
-      medicineBox: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
-      sliderHost: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
-      tabHost: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
-      printRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
   ScriptTypes:
     -
       {}
   InputLines:
     - // @input Component.Camera camera
     - // @input Asset.Material flat
-    - // @input SceneObject counter
-    - // @input SceneObject chair
-    - // @input SceneObject toyBox
-    - // @input SceneObject shelf
-    - // @input SceneObject medicineBox
-    - // @input SceneObject sliderHost
-    - // @input SceneObject tabHost
-    - // @input SceneObject printRoot

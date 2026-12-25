@@ -1,144 +1,180 @@
-// Shared helpers for the Tiptoe LEAF scenarios. Every action goes through the Lens's own Interactables.
-import {Slider} from "UIKit.lspkg/Scripts/Components/Slider/Slider"
+// Shared helpers for the Tiptoe LEAF scenarios.
+// Before a run, set the preview camera to the room's pose in devpost/test-spots.md.
 import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
+import {Slider} from "UIKit.lspkg/Scripts/Components/Slider/Slider"
 import {DefaultLeafInteractor} from "Leaf.lspkg/Interactors/interactor/DefaultLeafInteractor"
-import {LeafHandInteractor} from "Leaf.lspkg/Interactors/interactor/LeafTwoHandInteractor"
 import {findInteractableByName} from "Leaf.lspkg/Interactors/InteractableUtils"
 import {expect} from "Leaf.lspkg/Utils/common/Expect"
 import {findSceneObjectByName, sleep, waitUntil} from "Leaf.lspkg/Utils/common/Utils"
-import {LINE_NO_ROUTE, LINE_TRY_24, Tiptoe} from "../Scripts/Tiptoe"
+import {SurfaceInfo, Tiptoe} from "../Scripts/Tiptoe"
 
-export const FLOOR = -160
-export const COUNTER_FRONT_D = 330
+/** A test spot: x and z in the world, h in cm above the floor. */
+export type Spot = {x: number; h: number; z: number}
+
+export type Room = {
+  name: "Colorful Home" | "Sunlit Room"
+  /** Level surfaces that must be found from the start pose: height above the floor, and a point on each. */
+  surfaces: {h: number; x: number; z: number}[]
+  climb: Spot
+  /** No route at 18 months, within reach from the floor at 36. */
+  age: Spot
+  nothingReaches: Spot
+}
+
+const COLORFUL: Room = {
+  name: "Colorful Home",
+  surfaces: [
+    {h: 37, x: 0, z: -285},
+    {h: 73, x: -55, z: -350},
+  ],
+  climb: {x: -67, h: 73, z: -359},
+  age: {x: 2, h: 103, z: -618},
+  nothingReaches: {x: 0, h: 155, z: -621},
+}
+
+const SUNLIT: Room = {
+  name: "Sunlit Room",
+  surfaces: [
+    {h: 34, x: 0, z: -295},
+    {h: 37, x: 25, z: -465},
+  ],
+  climb: {x: 0, h: 123, z: -500},
+  age: {x: -271, h: 103, z: -280},
+  nothingReaches: {x: 0, h: 172, z: -503},
+}
 
 export function lens(): Tiptoe {
   return findSceneObjectByName("Tiptoe")!.getComponent(Tiptoe.getTypeName()) as Tiptoe
 }
 
-export function sceneObject(name: string): SceneObject {
-  const found = findSceneObjectByName(name)
-  expect(found !== undefined, "scene object missing: " + name).toBe(true)
-  return found!
+export function cameraObject(): SceneObject {
+  return findSceneObjectByName("Camera Object")!
 }
 
-export async function target(name: string): Promise<Interactable> {
-  await waitUntil(() => findInteractableByName(name, undefined, true) !== undefined, 5000, () => "interactable " + name)
+/** The floor tells the rooms apart: the eye is about 135 cm up in Colorful Home, 179 in Sunlit Room. */
+export async function room(): Promise<Room> {
+  await waitUntil(() => lens().phase !== "looking", 8000, () => "floor and one other surface")
+  const found = lens().floorHeight! < -157 ? SUNLIT : COLORFUL
+  print("[Tiptoe test] room=" + found.name + " floorY=" + lens().floorHeight!.toFixed(1))
+  return found
+}
+
+export function world(spot: Spot): vec3 {
+  return new vec3(spot.x, lens().floorHeight! + spot.h, spot.z)
+}
+
+/** A scripted SIK interactor that pinches bare surfaces and controls alike. */
+export class Finger extends DefaultLeafInteractor {
+  constructor() {
+    super("TiptoeFinger")
+    this.eventTimeoutMs = 5000
+  }
+
+  /** Aim from the eye at a point with no control there, pinch and release. Returns the release time. */
+  async pinchAt(point: vec3): Promise<number> {
+    this.startPoint = cameraObject().getTransform().getWorldPosition()
+    this.endPoint = point
+    await frames(2)
+    this.startSelecting()
+    await frames(3)
+    this.stopSelecting()
+    const released = getTime()
+    await frames(2)
+    return released
+  }
+}
+
+export async function frames(n: number): Promise<void> {
+  const until = getFrame() + n
+  await waitUntil(() => getFrame() >= until, 4000, () => "frames")
+}
+
+let frame = 0
+let frameEvent: SceneEvent | null = null
+function getFrame(): number {
+  if (!frameEvent) {
+    frameEvent = lens().createEvent("UpdateEvent")
+    frameEvent.bind(() => frame++)
+  }
+  return frame
+}
+
+export async function control(name: string): Promise<Interactable> {
+  await waitUntil(() => findInteractableByName(name, undefined, true) !== undefined, 5000, () => "control " + name)
   return findInteractableByName(name, undefined, true)!
 }
 
-/** A simulated right hand pinches the box. */
-export async function pinchBox(): Promise<void> {
-  const box = await target("PinchArea")
-  await LeafHandInteractor.get("right").trigger(box)
-}
-
-export async function walkDone(timeoutMs: number = 9000): Promise<void> {
+export async function walkDone(timeoutMs: number = 25000): Promise<void> {
   await waitUntil(() => !lens().isWalking, timeoutMs, () => "route to finish walking")
 }
 
-/** Pinch the age slider, drag to a stop (knob 0, 0.5 or 1) and let go. Reopens the slider from the tab first. */
-export async function slideTo(knob: number, durationMs: number = 900): Promise<void> {
-  if (sceneObject("TabHost").enabled) {
-    await LeafHandInteractor.get("right").trigger(await target("AgeTab"))
-    await waitUntil(() => sceneObject("SliderHost").enabled, 2000, () => "slider reopened")
-  }
-  const interactable = await target("AgeSlider")
+/** Wait for the scan to settle, then hide on a spot and check the item is there. */
+export async function hideAt(finger: Finger, spot: Spot): Promise<number> {
+  await sleep(2000)
+  const released = await finger.pinchAt(world(spot))
+  await waitUntil(() => lens().phase === "hidden", 2000, () => "item hidden")
+  const off = lens().itemPosition!.distance(world(spot))
+  expect(off < 12, "item is " + off.toFixed(0) + " cm from the written-down spot").toBe(true)
+  return released
+}
+
+/** Drag the age slider to a stop: 0, 0.5 or 1. */
+export async function slideTo(knob: number): Promise<void> {
+  const interactable = await control("AgeSlider")
   const slider = interactable.getSceneObject().getComponent(Slider.getTypeName()) as Slider
   const scripted = new DefaultLeafInteractor()
   scripted.eventTimeoutMs = 5000
   const right = knob > slider.knobValue
-  // Moves a little each frame and stops once the knob reaches the stop, like a hand would.
   const step = Math.abs(knob - slider.knobValue) > 0.75 ? 1.5 : 0.6
-  const perFrame = new vec3(right ? step : -step, 0, 0)
+  // The slider faces the viewer, so drag along its own x axis.
+  const axis = interactable.getSceneObject().getTransform().right.normalize()
+  const perFrame = axis.uniformScale(right ? step : -step)
   const stop = interactable.onDragUpdate.add(() => {
-    if (right ? slider.knobValue >= knob - 0.05 : slider.knobValue <= knob + 0.05) perFrame.x = 0
+    if (right ? slider.knobValue >= knob - 0.05 : slider.knobValue <= knob + 0.05) {
+      perFrame.x = perFrame.y = perFrame.z = 0
+    }
   })
   try {
-    await scripted.drag(interactable, perFrame, durationMs)
+    await scripted.drag(interactable, perFrame, 900)
   } finally {
     stop()
   }
 }
 
-export async function slideTo24(): Promise<void> {
-  await slideTo(0.5)
+export function surfaceAt(x: number, z: number, h: number): SurfaceInfo | undefined {
+  return lens()
+    .surfaceList()
+    .find((s) => Math.abs(s.h - h) <= 5 && s.cells.some((c) => Math.abs(c.x - x) <= 15 && Math.abs(c.z - z) <= 15))
 }
 
-/** Drag a block by a per-frame offset and release. */
-export async function dragBlockBy(host: string, perFrame: vec3): Promise<void> {
-  const grab = sceneObject(host)
-  let interactable: Interactable | undefined
-  for (let i = 0; i < grab.getChildrenCount(); i++) {
-    if (grab.getChild(i).name === "Grab") {
-      interactable = grab.getChild(i).getComponent(Interactable.getTypeName()) as Interactable
+/** Index of a print on the given surface. */
+export function printOn(id: number): number {
+  return lens().printSteps().findIndex((s) => s.on === id)
+}
+
+export async function stepTarget(index: number): Promise<Interactable | undefined> {
+  const obj = lens().printObject(index)
+  for (let i = 0; i < obj.getChildrenCount(); i++) {
+    if (obj.getChild(i).name === "StepTarget") {
+      return obj.getChild(i).getComponent(Interactable.getTypeName()) as Interactable
     }
   }
-  const scripted = new DefaultLeafInteractor()
-  scripted.eventTimeoutMs = 5000
-  await scripted.drag(interactable!, perFrame, 900)
+  return undefined
 }
 
-/**
- * Once the walk and any fade are over: nothing in the scene but the current route, and the right
- * line, handprint and arrow for it. "route" = reaches the box, "short" = 18 month climb, "none".
- */
-export async function expectClean(kind: "route" | "short" | "none", when: string): Promise<void> {
-  await walkDone()
-  await sleep(2200)
-  const tiptoe = lens()
-  const root = sceneObject("Prints")
-  expect(printObjects().length, when + ": print objects").toBe(tiptoe.printCount)
-  expect(root.getChildrenCount(), when + ": prints and arcs").toBe(tiptoe.printCount + tiptoe.arcCount)
-  expect(tiptoe.printCount > 0, when + ": has prints").toBe(kind !== "none")
-  if (kind === "none") expect(tiptoe.arcCount, when + ": arcs").toBe(0)
-  expect(tiptoe.handprintVisible, when + ": handprint").toBe(kind === "route")
-  const line = kind === "route" ? "" : kind === "short" ? LINE_TRY_24 : LINE_NO_ROUTE
-  expect(tiptoe.lineText, when + ": line").toBe(line)
-  expect(tiptoe.arrowVisible, when + ": arrow").toBe(false)
-  expect(sceneObject("PromptLine").enabled, when + ": pinch prompt").toBe(false)
-  for (let i = 0; i < 4; i++) {
-    const audio = sceneObject("Tap" + i).getComponent("Component.AudioComponent")
-    expect(audio.isPlaying(), when + ": sound still playing").toBe(false)
-  }
-}
-
-/**
- * Drag a block along the floor and release. towardUser moves it as far as the Lens allows
- * (about 1 m from the counter); otherwise it goes back up to the counter.
- */
-export async function dragBlock(host: string, towardUser: boolean): Promise<void> {
-  await dragBlockBy(host, new vec3(0, 0, towardUser ? 6 : -6))
-}
-
-/** Edge-to-edge distance between a block and the front of the counter. */
-export function gapToCounter(host: string, depth: number): number {
-  const z = sceneObject(host).getTransform().getWorldPosition().z
-  return COUNTER_FRONT_D - (-z + depth / 2)
-}
-
-/** Prints currently in the scene, including ones still fading out. */
-export function printObjects(): SceneObject[] {
-  const root = sceneObject("Prints")
-  const out: SceneObject[] = []
-  for (let i = 0; i < root.getChildrenCount(); i++) {
-    const child = root.getChild(i)
-    if (child.name.indexOf("Print") === 0) out.push(child)
-  }
-  return out
-}
-
-export function highestPrint(): number {
-  return Math.max(FLOOR, ...lens().printPositions().map((p) => p.y))
-}
-
-/** Common setup: pinch, let the 18-month climb finish, then move the slider to 24. */
-export async function reach24(): Promise<void> {
-  await pinchBox()
-  await walkDone()
-  await slideTo24()
-  await waitUntil(() => lens().handprintVisible, 9000, () => "handprint at 24 months")
-}
-
-export function seconds(since: number): number {
-  return getTime() - since
+/** Every print on furniture sits on a square the scan really found, at that surface's height. */
+export function expectPrintsOnRealSurfaces(): void {
+  const surfaces = lens().surfaceList()
+  const floor = lens().floorHeight!
+  lens()
+    .printSteps()
+    .forEach((step, i) => {
+      const y = lens().printPositions()[i].y - floor
+      if (!step.on) return expect(Math.abs(y - 0.8) < 2, "floor print height " + y.toFixed(1)).toBe(true)
+      const s = surfaces.find((k) => k.id === step.on)
+      expect(s !== undefined, "print on a known surface").toBe(true)
+      expect(Math.abs(y - s!.h - 0.8) < 3, "print height " + y.toFixed(1) + " vs surface " + s!.h.toFixed(1)).toBe(true)
+      const seen = s!.cells.some((c) => Math.abs(c.x - step.x) <= 6 && Math.abs(c.z - step.z) <= 6)
+      expect(seen, "print on a scanned square").toBe(true)
+    })
 }
