@@ -10,7 +10,7 @@ const MIN_CELLS = 4
 /** The floor is the lowest surface at least this big (squares; 30 = 0.3 square metres). */
 const FLOOR_CELLS = 30
 
-type Level = {ix: number; iz: number; y: number; n: number; sid: number; moved: boolean}
+type Level = {ix: number; iz: number; y: number; n: number; sid: number; moved: boolean; born: number}
 
 export type Cell = {x: number; z: number}
 
@@ -28,7 +28,7 @@ export class Grid {
   private columns = new Map<string, Level[]>()
   private nextId = 1
 
-  add(x: number, y: number, z: number): void {
+  add(x: number, y: number, z: number, time: number = 0): void {
     const ix = Math.floor(x / CELL)
     const iz = Math.floor(z / CELL)
     const key = ix + "," + iz
@@ -40,8 +40,25 @@ export class Grid {
       level.n = Math.min(level.n + 1, 20)
       level.y += (y - level.y) / level.n
     } else {
-      levels.push({ix, iz, y, n: 1, sid: 0, moved: false})
+      levels.push({ix, iz, y, n: 1, sid: 0, moved: false, born: time})
     }
+  }
+
+  /**
+   * False while the scan near a point is still filling in: more than a few of the squares
+   * within the radius (at most 2, or 3 in 100) first appeared after `since`.
+   */
+  settled(x: number, z: number, radius: number, since: number): boolean {
+    let total = 0
+    let fresh = 0
+    this.columns.forEach((levels) => {
+      for (const l of levels) {
+        if (Math.hypot((l.ix + 0.5) * CELL - x, (l.iz + 0.5) * CELL - z) > radius) continue
+        total++
+        if (l.born > since) fresh++
+      }
+    })
+    return fresh <= Math.max(2, total * 0.03)
   }
 
   /** Surfaces are separated by height and connection. Lowest first. Ids stay put between calls. */

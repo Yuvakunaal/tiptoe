@@ -135,3 +135,36 @@ test("a table top scanned with a gap in it still needs a climb to its middle", (
   table.cells = gappy.cells
   assert.notEqual(route({x: 245, z: 60, h: 73}, 36, [table]).kind, "floor")
 })
+
+test("a lower large surface found later becomes the floor and the answer is worked out again", () => {
+  const grid = new Grid()
+  // A coffee table seen first: the only large surface, so it is taken for the floor.
+  scan(grid, -144, 0, -300, 100, 90)
+  assert.equal(floorOf(grid.surfaces())!.y, -144)
+  const spot = {x: 250, z: 0, y: -144 + 90}
+  const answer = () => {
+    const found = grid.surfaces()
+    const floor = floorOf(found)!.y
+    const tops = found.map((s) => ({id: s.id, h: s.y - floor, cells: s.cells, moved: s.moved}))
+    return route({x: spot.x, z: spot.z, h: spot.y - floor}, 18, tops).kind
+  }
+  assert.equal(answer(), "floor")
+  scan(grid, -178, 100, -100, 200, 200)
+  assert.equal(floorOf(grid.surfaces())!.y, -178)
+  // 124 cm above the real floor: out of an 18-month-old's reach.
+  assert.equal(answer(), "none")
+})
+
+test("the scan near a spot counts as settled only once it stops filling in", () => {
+  const grid = new Grid()
+  for (let x = 0; x < 100; x += 10) for (let z = 0; z < 100; z += 10) grid.add(x + 5, 0, z + 5, 1)
+  assert.equal(grid.settled(50, 50, 100, 0.5), false)
+  assert.equal(grid.settled(50, 50, 100, 2), true)
+  // A stray square or two does not count; a new patch does.
+  grid.add(105, 0, 5, 3)
+  assert.equal(grid.settled(50, 50, 100, 2), true)
+  for (let z = 15; z < 60; z += 10) grid.add(105, 0, z, 3)
+  assert.equal(grid.settled(50, 50, 100, 2), false)
+  // Filling in far away does not matter.
+  assert.equal(grid.settled(-200, 50, 100, 2), true)
+})

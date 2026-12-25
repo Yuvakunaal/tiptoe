@@ -79,10 +79,19 @@ These are my assumptions, not research facts.
 ## Done criteria
 Each must pass in BOTH Sunlit Room and Colorful Home. Times start when I release the pinch. Test spots are picked in each room and written down (default).
 1. **Scan:** as I look around, level surfaces at different heights glow briefly, each within 2 s of being in view. There are no footprints or slider before I hide something.
-2. **Climb:** I hide the item on a spot that needs a climb. The first print appears within 1 s, the prints go up real surfaces, and a handprint appears on the item.
+2. **Climb:** I hide the item on a spot that needs a climb. Within 1 s of the pinch, either the first print appears or "Looking..." shows. Once the scan has settled, the first print appears within 1 s. The prints go up real surfaces, and a handprint appears on the item.
 3. **Age:** in each room, a written-down spot gives a different answer at 18 and at 36 months: no route against a route, or a climb against "Within reach from the floor". Real scanned heights are checked before the spot is picked. A flat surface is used if one gives this; if none does, I hide the item on a wall by pinching it.
 4. **Move and restore:** I pinch a step and "Move this away": it dims, and within 2 s the route updates. A different route or "No route found in what you scanned" both count. If the new route is out of view, an arrow points to it. Pinching the dimmed surface brings a route back within 2 s.
 5. **Hide again:** I pinch the item and it says "Pinch a new spot." Pinching the item again puts it back. Pinching it once more and then a high spot nothing reaches gives "No route found in what you scanned".
+
+## Changes approved after the brief
+
+- **2026-12-26, criterion 2 (approved by me).** Was: "The first print appears within 1 s."
+  Now: "Within 1 s of the pinch, either the first print appears or 'Looking...' shows. Once
+  the scan has settled, the first print appears within 1 s." Why: a spot pinched while the
+  surfaces around it were still filling in could be answered wrongly, so the Lens shows
+  "Looking..." and gives no answer until the scan near the spot and the floor have held still
+  for about 1 s.
 
 ## Out of scope
 - Object recognition.

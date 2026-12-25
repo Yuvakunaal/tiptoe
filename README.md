@@ -1,6 +1,8 @@
 # Tiptoe
 
-A Specs Lens for parents of toddlers aged 18 months to 3 years. You pinch the thing you put up high, pick an age, and child footprints show one way a toddler could climb to it. Move the marked furniture and the route changes.
+A Specs Lens for parents of toddlers aged 18 months to 3 years. You pinch a spot in your room
+to hide something there, pick an age, and child footprints walk one way a toddler could climb
+to it, over surfaces the glasses found. Mark one of them "moved away" and the route changes.
 
 The Lens shows a possible route. It can't show that none exists in real life.
 
@@ -10,17 +12,32 @@ The design brief is in [devpost/design-brief.md](devpost/design-brief.md).
 
 ## How to open
 
-1. Clone with [Git LFS](https://git-lfs.com) installed. The files in `Assets/` and `Packages/` are stored in LFS. If they look like small text pointers, run `git lfs pull`.
+1. Clone with [Git LFS](https://git-lfs.com) installed. Some binary files are stored in LFS. If
+   they look like small text pointers, run `git lfs pull`.
 2. Open `Base Template.esproj` in Lens Studio 5.26.0.
-3. In the Preview panel, set the device to SPECS (SPECS 27) and the input to Interactive.
-4. Pinch the medicine box (click it), use the slider to change the age, and drag the chair or toy box. WASD moves, Q and E go down and up, right-drag or hold Shift to look around.
+3. In the Preview panel, set the device to SPECS (SPECS 27), the input to Interactive, and the
+   room to Colorful Home or Sunlit Room.
+4. Look around, including the floor. A click is a pinch. WASD moves, Q and E go down and up,
+   right-drag or hold Shift to look around.
+
+## Using it
+
+1. Look around until "Pinch a spot to hide something".
+2. Pinch a spot on any surface or wall. "Looking..." shows while the scan round it is still
+   filling in.
+3. Pick 18, 24 or 36 months on the slider.
+4. Footprints walk to the item, or a line says why there are none: "No route found in what you
+   scanned", or "Within reach from the floor."
+5. Pinch a footprint on furniture, then "Move this away". Pinch the dimmed surface to bring it
+   back. Pinch the item to hide it somewhere else.
 
 ## What is simulated
 
-- **Nothing is recognised.** The chair (45 cm), toy box (45 cm) and counter (95 cm) are labelled blocks marking furniture by hand. The shelf (170 cm) and medicine box are placed in the scene.
-- **Moving furniture** means dragging a block. The intended use on glasses is to move the real chair, mark its new spot and step back; that is not built or tried.
-- **No SPECS device was used.** Everything here was run in Lens Studio's Preview, with a mouse or simulated hands.
-- **Looking away** is faked in the tests by pausing device tracking and turning the preview camera.
+- **Nothing is recognised.** The Lens sees level surfaces and their heights, not what they are.
+- **Moving furniture** is only marked in the Lens. It does not notice real furniture moving.
+- **No SPECS device was used.** Everything here was run in Lens Studio's Preview, with
+  simulated hands. World Query there covers only what the preview camera sees.
+- **Looking away** is faked in one test by pausing device tracking and turning the camera.
 
 ## The route rules are our assumptions
 
@@ -32,29 +49,33 @@ The reach and step numbers below are **our assumptions, not research**.
 | 24 months | 50 cm | 101 cm |
 | 36 months | 50 cm | 112 cm |
 
-- Max gap between surfaces: 30 cm (also an assumption).
-- Fewest hops wins, then shortest.
-- The current route is kept while it still works.
-- A climb that stops short is shown only at 18 months, and only when 24 months would reach.
+- Max gap between surfaces: 30 cm. Reach is no more than 30 cm sideways.
+- Heights within 3 cm are one surface. Patches under 20 x 20 cm are ignored.
+- The floor is the lowest large surface seen. A lower one found later takes its place.
+- Fewest hops wins, then shortest. The current route is kept while it still works.
+- A child can't stand under furniture, in an unscanned gap inside it, or within 14 cm of a wall
+  that holds the item.
+- No answer is given until the scan within 1 m of the spot has held still for about 1 s.
 
-## Test results
+## Tests
 
-2026-12-25, Lens Studio 5.26.0 Preview:
+LEAF scenarios, one per done criterion plus the basic flow and an early pinch: all passed in
+both rooms on 2026-12-26, in Preview. Figures and limits:
+[devpost/test-results.md](devpost/test-results.md). Test spots and camera poses:
+[devpost/test-spots.md](devpost/test-spots.md).
 
-- LEAF scenarios: 15 of 15 passed (6 for the brief's five done criteria, 4 extra, 5 edge cases). Lines in [devpost/test-results.md](devpost/test-results.md).
-- Unit tests for the route rules: 10 of 10 passed.
-
-## Unit tests
-
-From the repo root, with Node 24.2.0 (the version used):
+Unit tests for the route and surface logic, from the repo root with Node 24.2.0:
 
 ```sh
 node --test tests/route.test.ts
 ```
 
-They test [Assets/Scripts/RouteLogic.ts](Assets/Scripts/RouteLogic.ts), which has no Lens Studio imports. The room in the test file is a copy of the scene's positions, so update both together. Node may print warnings about type stripping and module type.
+They cover [RouteLogic.ts](Assets/Scripts/RouteLogic.ts) and
+[Surfaces.ts](Assets/Scripts/Surfaces.ts), which have no Lens Studio imports. Node may print
+warnings about type stripping and module type.
 
 ## AI workflow
 
 1. **plan-lens**: a short interview that produced the design brief.
-2. **CLAD**: Claude Code built the Lens from that brief, using the Lens Studio MCP to edit the project, run the Preview and run the LEAF scenarios.
+2. **CLAD**: Claude Code built the Lens from that brief, using the Lens Studio MCP to edit the
+   project, run the Preview and run the LEAF scenarios.

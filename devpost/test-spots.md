@@ -8,6 +8,14 @@ Each spot is x, height above the floor, z, in cm. Set the preview camera before 
 | Colorful Home | (-50, -80, -300) | (-67, 73, -359), table | (2, 103, -618), wall | (0, 155, -621), wall |
 | Sunlit Room | (0, -80, -300) | (0, 123, -500), wall above sideboard | (-271, 103, -280), side wall; camera looks at (-250, -90, -200) | (0, 172, -503), wall |
 
+## Out-of-view arrow (criterion 4)
+
+Colorful Home uses its climb spot: moving the first chair leaves a climb by another way.
+Sunlit Room uses (25, 80, -500), on the wall above the sideboard. Added 2026-12-26: at the
+climb spot, moving the sideboard leaves no route, so there was nothing for the arrow to point
+at. At 80 cm the sideboard blocks the floor, and moving it leaves a walk along the floor. The
+spot is 15 cm under the 18-month reach (95 cm).
+
 ## Changed spot: Colorful Home climb
 
 - Old: (-50, 73, -350). New: (-67, 73, -359). Changed 2026-12-26.

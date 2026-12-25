@@ -1,29 +1,35 @@
-# Tiptoe progress (2026-12-25)
+# Tiptoe progress (2026-12-26)
 
 ## State
-Implementation matches devpost/design-brief.md as far as Preview can show. main is pushed to the private GitHub repo (Yuvakunaal/tiptoe).
+The room-scan version is on branch `feat/room-scan`, not pushed. It replaces the hand-marked
+furniture of v1 (tag `v1-marked-furniture`). `main` is unchanged by this work.
 
 ## Done
-- Edge cases: 5 LEAF scenarios plus a manual Preview reset mid-walk. No Lens bug found.
-- LEAF: 15/15 passed on the final build (devpost/test-results.md).
-- Route rules in Assets/Scripts/RouteLogic.ts; Node tests 10/10 (`node --test tests/route.test.ts`).
-- README.md written. Audit: no keys, tokens, MCP configs or files over 50 MB tracked.
-- Fresh clone opened in Lens Studio (checked by me): the box, outlines and route showed.
+- World Query scan, level surfaces, route rules, footprints, age slider, move and restore,
+  hide again, out-of-view arrow.
+- LEAF: 20 of 20 runs passed across Colorful Home and Sunlit Room (devpost/test-results.md).
+- Unit tests 16/16.
+- One approved change to the brief: criterion 2 (recorded in devpost/design-brief.md).
 
 ## Left for you
-- Write the README "About" section.
 - Try the journey by hand with the mouse in Interactive Preview.
-- Record the video (under 2 minutes) and make the repo public (brief, "After the build").
+- Look at it: the tests read scene state, not what is drawn.
+- Write the README "About" section.
+- Push when ready, then record the video and make the repo public (brief, "After the build").
 
 ## Not verified
-- Anything on real glasses: pinching from 3.3 m, reading the route, comfort, sound.
-- Edge cases were checked from scene state, not by eye.
-- A fresh clone (Git LFS) opening on another machine (the clone I checked was on this Mac).
+- Anything on real glasses: scanning a real room, pinching at distance, comfort, sound.
+- A fresh clone of this branch.
+- "Looking..." lasted 1.6 to 5.2 s after a pinch in the preview. On glasses, with the head
+  moving, it may last longer: it ends only once the scan near the spot holds still.
 
 ## Working with LEAF through MCP
 - The first run right after a recompile can hang; refresh the preview first.
-- Runs over about 60 s time out in the tool call but keep going; read PASSED/FAILED from the Lens Studio log.
-- Run one at a time: a new run resets the one in progress.
+- Runs over about 60 s time out in the tool call but keep going; read PASSED/FAILED from the Lens
+  Studio log.
+- Run one at a time.
+- After switching rooms, wait for the preview to reset before running.
+- If no preview starts the Lens at all, restart Lens Studio (seen once on 2026-12-26).
 
 ## Test notes
-- The age tab appears only after the slider has been released once.
+- Set the preview camera pose from devpost/test-spots.md before a run.

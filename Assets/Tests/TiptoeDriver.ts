@@ -6,7 +6,7 @@ import {DefaultLeafInteractor} from "Leaf.lspkg/Interactors/interactor/DefaultLe
 import {findInteractableByName} from "Leaf.lspkg/Interactors/InteractableUtils"
 import {expect} from "Leaf.lspkg/Utils/common/Expect"
 import {findSceneObjectByName, sleep, waitUntil} from "Leaf.lspkg/Utils/common/Utils"
-import {SurfaceInfo, Tiptoe} from "../Scripts/Tiptoe"
+import {LINE_LOOKING, SurfaceInfo, Tiptoe} from "../Scripts/Tiptoe"
 
 /** A test spot: x and z in the world, h in cm above the floor. */
 export type Spot = {x: number; h: number; z: number}
@@ -19,6 +19,8 @@ export type Room = {
   /** No route at 18 months, within reach from the floor at 36. */
   age: Spot
   nothingReaches: Spot
+  /** A spot that still has a route after its first step is moved away (out-of-view arrow). */
+  arrow: Spot
 }
 
 const COLORFUL: Room = {
@@ -30,6 +32,7 @@ const COLORFUL: Room = {
   climb: {x: -67, h: 73, z: -359},
   age: {x: 2, h: 103, z: -618},
   nothingReaches: {x: 0, h: 155, z: -621},
+  arrow: {x: -67, h: 73, z: -359},
 }
 
 const SUNLIT: Room = {
@@ -41,6 +44,7 @@ const SUNLIT: Room = {
   climb: {x: 0, h: 123, z: -500},
   age: {x: -271, h: 103, z: -280},
   nothingReaches: {x: 0, h: 172, z: -503},
+  arrow: {x: 25, h: 80, z: -500},
 }
 
 export function lens(): Tiptoe {
@@ -54,6 +58,20 @@ export function cameraObject(): SceneObject {
 /** The floor tells the rooms apart: the eye is about 135 cm up in Colorful Home, 179 in Sunlit Room. */
 export async function room(): Promise<Room> {
   await waitUntil(() => lens().phase !== "looking", 8000, () => "floor and one other surface")
+  // The first floor can be a low table: wait until it stays put before telling the rooms apart.
+  let last = lens().floorHeight!
+  let since = getTime()
+  await waitUntil(
+    () => {
+      if (Math.abs(lens().floorHeight! - last) > 3) {
+        last = lens().floorHeight!
+        since = getTime()
+      }
+      return getTime() - since >= 1
+    },
+    8000,
+    () => "a steady floor"
+  )
   const found = lens().floorHeight! < -157 ? SUNLIT : COLORFUL
   print("[Tiptoe test] room=" + found.name + " floorY=" + lens().floorHeight!.toFixed(1))
   return found
@@ -102,6 +120,26 @@ function getFrame(): number {
 export async function control(name: string): Promise<Interactable> {
   await waitUntil(() => findInteractableByName(name, undefined, true) !== undefined, 5000, () => "control " + name)
   return findInteractableByName(name, undefined, true)!
+}
+
+/**
+ * Criterion 2: within 1 s of the pinch there is a print or "Looking...", and once the scan has
+ * settled (the Lens gives its answer) the first print follows within 1 s.
+ */
+export async function answerAndFirstPrint(released: number): Promise<void> {
+  await waitUntil(() => lens().printCount > 0 || lens().lineText === LINE_LOOKING, 2000, () => "a print or Looking")
+  const shown = getTime() - released
+  const looking = lens().printCount === 0
+  print("[Tiptoe test] " + (looking ? "Looking..." : "first print") + " " + shown.toFixed(2) + " s after release")
+  expect(shown <= 1, "nothing shown until " + shown.toFixed(2) + " s after release").toBe(true)
+  if (!looking) return
+  await waitUntil(() => lens().routeKind !== "looking", 10000, () => "the scan to settle")
+  const settled = lens().answeredAt
+  print("[Tiptoe test] scan settled " + (settled - released).toFixed(2) + " s after release")
+  await waitUntil(() => lens().printCount > 0, 2000, () => "first print")
+  const first = getTime() - settled
+  print("[Tiptoe test] first print " + first.toFixed(2) + " s after the scan settled")
+  expect(first <= 1, "first print " + first.toFixed(2) + " s after the scan settled").toBe(true)
 }
 
 export async function walkDone(timeoutMs: number = 25000): Promise<void> {

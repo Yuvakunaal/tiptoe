@@ -8,8 +8,8 @@ import * as d from "./TiptoeDriver"
 export class BasicFlowScenario extends Scenario {
   async run(): Promise<void> {
     const room = await d.room()
-    await d.hideAt(new d.Finger(), room.climb)
-    await waitUntil(() => d.lens().printCount > 0, 2000, () => "first print")
+    const released = await d.hideAt(new d.Finger(), room.climb)
+    await d.answerAndFirstPrint(released)
     expect(d.lens().sliderVisible).toBe(true)
     await d.walkDone()
     await d.slideTo(0.5)

@@ -1,6 +1,7 @@
 import {scenariosIndex} from "Leaf.lspkg/Scenarios/decorator/ScenarioIndexDecorator"
 import {ScenarioMetadata} from "Leaf.lspkg/Scenarios/scenario/ScenarioMetadata"
 import {BasicFlowScenario} from "./BasicFlowScenario"
+import {EarlyPinchScenario} from "./EarlyPinchScenario"
 import {ScanScenario} from "./ScanScenario"
 import {ClimbScenario} from "./ClimbScenario"
 import {AgeScenario} from "./AgeScenario"
@@ -15,6 +16,7 @@ export class LeafIndex extends BaseScriptComponent {
     {id: "c0_basic_flow", typename: BasicFlowScenario.getTypeName()},
     {id: "c1_scan", typename: ScanScenario.getTypeName()},
     {id: "c2_climb", typename: ClimbScenario.getTypeName()},
+    {id: "c2_early_pinch", typename: EarlyPinchScenario.getTypeName()},
     {id: "c3_age", typename: AgeScenario.getTypeName()},
     {id: "c4_move_restore", typename: MoveRestoreScenario.getTypeName()},
     {id: "c4_out_of_view_arrow", typename: ArrowScenario.getTypeName()},

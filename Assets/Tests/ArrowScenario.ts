@@ -9,7 +9,7 @@ export class ArrowScenario extends Scenario {
   async run(): Promise<void> {
     const room = await d.room()
     const finger = new d.Finger()
-    await d.hideAt(finger, room.climb)
+    await d.hideAt(finger, room.arrow)
     await d.walkDone()
     const moved = d.lens().routeIds[0]
     await finger.trigger((await d.stepTarget(d.printOn(moved)))!)
@@ -26,7 +26,9 @@ export class ArrowScenario extends Scenario {
       await finger.trigger(button)
       await waitUntil(() => d.lens().arrowVisible && d.lens().tapCount > taps, 2000, () => "arrow and tap")
       await sleep(1500)
-      // With no way left the text says so instead; either way no print lands behind the user.
+      expect(d.lens().routeKind, "there is still a way after the move").not.toBe("none")
+      print("[Tiptoe test] after the move: " + d.lens().routeKind)
+      // No print lands behind the user.
       expect(d.lens().printCount, "footprints wait while out of view").toBe(0)
       camera.getTransform().setWorldRotation(forward)
       await waitUntil(() => d.lens().printCount > 0, 1000, () => "print once looking")

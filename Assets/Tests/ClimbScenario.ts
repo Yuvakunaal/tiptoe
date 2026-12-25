@@ -1,18 +1,14 @@
 import {Scenario} from "Leaf.lspkg/Scenarios/scenario/Scenario"
 import {expect} from "Leaf.lspkg/Utils/common/Expect"
-import {waitUntil} from "Leaf.lspkg/Utils/common/Utils"
 import * as d from "./TiptoeDriver"
 
-/** 2: first print within 1 s, prints go up real surfaces, handprint on the item. */
+/** 2: a print or "Looking..." within 1 s, then a print within 1 s of the scan settling. */
 @component
 export class ClimbScenario extends Scenario {
   async run(): Promise<void> {
     const room = await d.room()
     const released = await d.hideAt(new d.Finger(), room.climb)
-    await waitUntil(() => d.lens().printCount > 0, 2000, () => "first print")
-    const first = getTime() - released
-    print("[Tiptoe test] first print " + first.toFixed(2) + " s after release")
-    expect(first <= 1, "first print " + first.toFixed(2) + " s after release").toBe(true)
+    await d.answerAndFirstPrint(released)
     expect(d.lens().sliderVisible).toBe(true)
     expect(d.lens().currentAge).toBe(18)
 

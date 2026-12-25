@@ -8,12 +8,15 @@ import {Button} from "UIKit.lspkg/Scripts/Components/Button/Button"
 import {addContentToElement} from "UIKit.lspkg/Scripts/Components/Content/ElementContentFactory"
 import {Slider} from "UIKit.lspkg/Scripts/Components/Slider/Slider"
 import {Age, Item, Route, Step, Top, findRoute, nearest, planSteps} from "./RouteLogic"
-import {CELL, Found, Grid, floorOf} from "./Surfaces"
+import {CELL, Found, Grid, SAME_HEIGHT, floorOf} from "./Surfaces"
 import * as Shapes from "./Shapes"
 
 const AGES: Age[] = [18, 24, 36]
 const RANGE = 800
 const RAYS_PER_FRAME = 80
+/** No answer until the scan this close to the spot (cm) has held still for this long (s). */
+const SETTLE_RADIUS = 100
+const SETTLE_SECONDS = 1
 const RAY_GRID = 24
 /** Hit normal within about 25 degrees of straight up counts as level. */
 const MIN_UP = 0.9
@@ -30,6 +33,7 @@ const LIFT = 8
 export const LINE_LOOK = "Look around, including the floor"
 export const LINE_PINCH = "Pinch a spot to hide something"
 export const LINE_NEW_SPOT = "Pinch a new spot."
+export const LINE_LOOKING = "Looking..."
 export const LINE_NO_ROUTE = "No route found in what you scanned"
 export const LINE_FROM_FLOOR = "Within reach from the floor."
 export const LINE_MOVE = "Move this away"
@@ -46,7 +50,14 @@ export type SurfaceInfo = {id: number; h: number; moved: boolean; cells: {x: num
 type Print = {obj: SceneObject; material: Material; glow: Material; step: Step}
 type Fading = {prints: Print[]; start: number}
 type Glow = {obj: SceneObject; material: Material; start: number}
-type Outline = {obj: SceneObject; material: Material; key: string}
+type Outline = {
+  obj: SceneObject
+  material: Material
+  key: string
+  visual: RenderMeshVisual
+  label: Text
+  target: SceneObject
+}
 type Press = {onTarget: boolean; start: vec3; direction: vec3}
 
 @component
@@ -69,6 +80,11 @@ export class Tiptoe extends BaseScriptComponent {
   private route: Route = {kind: "none", ids: []}
   private itemSpot: vec3 | null = null
   private itemNormal: vec3 = vec3.up()
+  /** Hidden, but the scan round the spot is still filling in: no answer yet. */
+  private pending = false
+  private floorChangedAt = 0
+  /** When the last answer was given: the pinch itself, or the moment the scan settled. */
+  answeredAt = 0
 
   private steps: Step[] = []
   private nextStep = 0
@@ -110,7 +126,7 @@ export class Tiptoe extends BaseScriptComponent {
     return this.age
   }
   get routeKind(): string {
-    return this.route.kind
+    return this.pending ? "looking" : this.route.kind
   }
   get routeIds(): number[] {
     return this.route.ids.slice()
@@ -119,7 +135,7 @@ export class Tiptoe extends BaseScriptComponent {
     return this.floorY
   }
   get isWalking(): boolean {
-    return this.walking
+    return this.walking || this.pending
   }
   get printCount(): number {
     return this.prints.length
@@ -296,7 +312,7 @@ export class Tiptoe extends BaseScriptComponent {
       const end = eye.add(through.sub(eye).normalize().uniformScale(RANGE))
       this.session.hitTest(eye, end, (hit) => {
         // Walls are not level, so they are never climbing steps.
-        if (hit && hit.normal.y >= MIN_UP) this.grid.add(hit.position.x, hit.position.y, hit.position.z)
+        if (hit && hit.normal.y >= MIN_UP) this.grid.add(hit.position.x, hit.position.y, hit.position.z, getTime())
       })
     }
   }
@@ -304,18 +320,19 @@ export class Tiptoe extends BaseScriptComponent {
   private regroup(): void {
     this.found = this.grid.surfaces()
     const floor = floorOf(this.found)
+    // A lower large surface found later takes over as the floor.
+    const floorMoved = floor !== null && this.floorY !== null && Math.abs(floor.y - this.floorY) > SAME_HEIGHT
+    if (floor && (floorMoved || this.floorY === null)) this.floorChangedAt = getTime()
     if (floor) this.floorY = floor.y
-    let fresh = false
     for (const s of this.found) {
       if (!s.isNew) continue
-      fresh = true
       this.foundAt.set(s.id, getTime())
       this.glow(s)
     }
     this.drawOutlines()
     if (this.state === "looking" && this.floorY !== null && this.raised().length > 0) this.state = "ready"
-    // With no route, a newly found surface is worth another look.
-    if (fresh && this.state === "hidden" && this.route.kind === "none") this.replan(FIRST_PRINT_AFTER_PINCH)
+    // Every height is measured from the floor, so a new floor means starting the answer again.
+    if (floorMoved && this.state === "hidden") this.ask(START_AFTER_CHANGE)
   }
 
   private raised(): Top[] {
@@ -369,21 +386,37 @@ export class Tiptoe extends BaseScriptComponent {
       if (!s.moved) continue
       moved.add(s.id)
       const key = s.cells.length + ":" + Math.round(s.y)
-      const old = this.outlines.get(s.id)
-      if (old && old.key === key) continue
-      if (old) old.obj.destroy()
-      this.outlines.set(s.id, this.outline(s, key))
+      let outline = this.outlines.get(s.id)
+      if (!outline) this.outlines.set(s.id, (outline = this.outline(s.id)))
+      if (!outline.obj.enabled) outline.material.mainPass.baseColor = this.tint(PALE, 0.5)
+      if (!outline.obj.enabled || outline.key !== key) this.shapeOutline(outline, s, key)
+      outline.obj.enabled = true
     }
+    // Outlines are hidden and kept, never destroyed: one may be in the middle of being pinched.
     this.outlines.forEach((o, id) => {
-      if (moved.has(id)) return
-      o.obj.destroy()
-      this.outlines.delete(id)
+      if (!moved.has(id)) o.obj.enabled = false
     })
   }
 
-  private outline(s: Found, key: string): Outline {
-    const obj = Shapes.child(this.getSceneObject(), "Moved" + s.id)
+  private outline(id: number): Outline {
+    const obj = Shapes.child(this.getSceneObject(), "Moved" + id)
+    obj.enabled = false
     const material = Shapes.flatMaterial(this.flat, this.tint(PALE, 0.5))
+    const visual = obj.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
+    visual.mainMaterial = material
+    visual.renderOrder = 3
+    const label = Shapes.label(obj, "MovedLabel", LINE_MOVED, 72, vec3.zero())
+    const target = Shapes.child(obj, "MovedTarget" + id)
+    const interactable = this.makeTarget(target, this.box(vec3.one()))
+    interactable.onTriggerEnd.add(() => this.restore(id))
+    interactable.onHoverEnter.add(() => (material.mainPass.baseColor = this.tint(PALE, 0.95)))
+    interactable.onHoverExit.add(() => (material.mainPass.baseColor = this.tint(PALE, 0.5)))
+    return {obj, material, key: "", visual, label, target}
+  }
+
+  /** Fits the outline, label and pinch box to the surface as it is now. */
+  private shapeOutline(outline: Outline, s: Found, key: string): void {
+    outline.key = key
     const has = new Set(s.cells.map((c) => Math.round(c.x) + "," + Math.round(c.z)))
     const strips: Shapes.Poly[] = []
     const y = s.y + 0.8
@@ -396,25 +429,22 @@ export class Tiptoe extends BaseScriptComponent {
         strips.push({points: [at(-h, h), at(h, h), at(h, h - 1.5), at(-h, h - 1.5)]})
       }
     }
-    Shapes.addVisual(obj, Shapes.polyMesh(strips), material, 3)
+    outline.visual.mesh = Shapes.polyMesh(strips)
 
     // The label sits over a square that is really part of the surface.
     const mean = (f: (c: {x: number; z: number}) => number) => s.cells.reduce((n, c) => n + f(c), 0) / s.cells.length
     const top = {id: s.id, h: 0, cells: s.cells, moved: true}
     const middle = nearest(top, {x: mean((c) => c.x), z: mean((c) => c.z)}).cell
     const at = new vec3(middle.x, s.y + 9, middle.z)
-    const label = Shapes.label(obj, "MovedLabel", LINE_MOVED, 72, at)
-    this.face(label.getSceneObject(), at)
+    outline.label.getSceneObject().getTransform().setWorldPosition(at)
+    this.face(outline.label.getSceneObject(), at)
 
     const xs = s.cells.map((c) => c.x)
     const zs = s.cells.map((c) => c.z)
     const size = new vec3(Math.max(...xs) - Math.min(...xs) + CELL, 8, Math.max(...zs) - Math.min(...zs) + CELL)
-    const target = Shapes.child(obj, "MovedTarget" + s.id, new vec3((Math.max(...xs) + Math.min(...xs)) / 2, s.y, (Math.max(...zs) + Math.min(...zs)) / 2))
-    const interactable = this.makeTarget(target, this.box(size))
-    interactable.onTriggerEnd.add(() => this.restore(s.id))
-    interactable.onHoverEnter.add(() => (material.mainPass.baseColor = this.tint(PALE, 0.95)))
-    interactable.onHoverExit.add(() => (material.mainPass.baseColor = this.tint(PALE, 0.5)))
-    return {obj, material, key}
+    outline.target.getTransform().setWorldPosition(new vec3((Math.max(...xs) + Math.min(...xs)) / 2, s.y, (Math.max(...zs) + Math.min(...zs)) / 2))
+    const collider = outline.target.getComponent("Physics.ColliderComponent") as ColliderComponent
+    collider.shape = this.box(size)
   }
 
   private moveAway(): void {
@@ -433,7 +463,7 @@ export class Tiptoe extends BaseScriptComponent {
 
   private surfacesChanged(): void {
     this.regroup()
-    if (this.state === "hidden") this.replan(START_AFTER_CHANGE)
+    if (this.state === "hidden" && !this.pending) this.replan(START_AFTER_CHANGE)
   }
 
   // ---------------------------------------------------------------- pinching
@@ -490,7 +520,7 @@ export class Tiptoe extends BaseScriptComponent {
     this.placeSlider()
     this.route = {kind: "none", ids: []}
     if (first) this.slider.resetToValue(0)
-    this.replan(FIRST_PRINT_AFTER_PINCH)
+    this.ask(FIRST_PRINT_AFTER_PINCH)
   }
 
   /** The surface the item is sitting on, if any. */
@@ -507,6 +537,7 @@ export class Tiptoe extends BaseScriptComponent {
   private onItemPinched(): void {
     if (this.state === "hidden") {
       this.state = "relocating"
+      this.pending = false
       this.walking = false
       this.moveHost.enabled = false
       this.hand.enabled = false
@@ -517,7 +548,7 @@ export class Tiptoe extends BaseScriptComponent {
       this.state = "hidden"
       this.placeItem(0)
       this.say("")
-      this.replan(FIRST_PRINT_AFTER_PINCH)
+      this.ask(FIRST_PRINT_AFTER_PINCH)
     }
   }
 
@@ -551,7 +582,7 @@ export class Tiptoe extends BaseScriptComponent {
     if (Math.abs(this.slider.currentValue - index / 2) > 0.001) this.slider.resetToValue(index / 2)
     if (AGES[index] === this.age) return
     this.age = AGES[index]
-    if (this.state === "hidden") this.replan(START_AFTER_CHANGE)
+    if (this.state === "hidden" && !this.pending) this.replan(START_AFTER_CHANGE)
   }
 
   // ---------------------------------------------------------------- route
@@ -563,6 +594,41 @@ export class Tiptoe extends BaseScriptComponent {
     return {x: p.x, z: p.z, h: p.y - this.floorY!, facing}
   }
 
+  /** Has the scan round the spot, and the floor, stopped changing? */
+  private settled(): boolean {
+    const since = getTime() - SETTLE_SECONDS
+    const p = this.itemSpot!
+    return this.floorChangedAt <= since && this.grid.settled(p.x, p.z, SETTLE_RADIUS, since)
+  }
+
+  /** Answer now if the scan has settled; otherwise say "Looking..." and give none yet. */
+  private ask(delay: number): void {
+    this.pending = !this.settled()
+    if (!this.pending) return this.replan(delay)
+    this.fadeOut()
+    this.walking = false
+    this.moveHost.enabled = false
+    this.hand.enabled = false
+    this.say(LINE_LOOKING, this.itemSpot!.add(new vec3(0, 16, 0)))
+  }
+
+  /** As the scan fills in: give the waiting answer, or replace one that no longer holds. */
+  private recheck(): void {
+    if (this.state !== "hidden" || !this.settled()) return
+    if (this.pending) {
+      this.pending = false
+      return this.replan(START_AFTER_CHANGE)
+    }
+    const now = this.solve()
+    if (now.kind !== this.route.kind || now.ids.join() !== this.route.ids.join()) this.replan(START_AFTER_CHANGE)
+  }
+
+  private solve(): Route {
+    const eye = this.eye()
+    const current = this.route.kind === "climb" ? this.route.ids : []
+    return findRoute(this.tops(), this.itemAboveFloor(), this.age, {x: eye.x, z: eye.z}, current)
+  }
+
   /** The old prints fade and the new result starts. */
   private replan(delay: number): void {
     if (!this.itemSpot || this.floorY === null) return
@@ -570,8 +636,8 @@ export class Tiptoe extends BaseScriptComponent {
     this.moveHost.enabled = false
     this.hand.enabled = false
     const item = this.itemAboveFloor()
-    const eye = this.eye()
-    this.route = findRoute(this.tops(), item, this.age, {x: eye.x, z: eye.z}, this.route.kind === "climb" ? this.route.ids : [])
+    this.answeredAt = getTime()
+    this.route = this.solve()
     this.steps = []
     this.nextStep = 0
     this.walking = this.route.kind !== "none"
@@ -744,6 +810,7 @@ export class Tiptoe extends BaseScriptComponent {
     if (now >= this.nextRegroup) {
       this.nextRegroup = now + REGROUP_EVERY
       this.regroup()
+      this.recheck()
     }
     if (this.commitPending && !this.slider.isDragging) {
       this.commitPending = false
