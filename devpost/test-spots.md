@@ -14,17 +14,21 @@ Real scanned surfaces, no rule changes. Checked by the `video_spot` LEAF scenari
 
 | Room | Camera looks at | Pinch | 18 | 24 | 36 | Closest limit |
 |---|---|---|---|---|---|---|
-| Colorful Home | (-50, -60, -300) | (-54, 178, -346): the lamp over the dining table | no route | no route | 2 steps: chair (37 cm), table (72 cm) | about 5 cm (24 and 36) |
-| Sunlit Room | (0, -80, -300) | (20, 140, -500): wall above the sideboard | no route | no route | 1 step: sideboard (37 cm) | about 3 cm (24); 8 cm or more for 18 and 36 |
+| Colorful Home | (-50, -38, -300) | (-54, 178, -346): the lamp over the dining table | no route | no route | 2 steps: chair (37 cm), table (72 cm) | about 5 cm (24 and 36) |
+| Sunlit Room | (0, -48, -300) | (20, 140, -500): wall above the sideboard | no route | no route | 1 step: sideboard (37 cm) | about 3 cm (24); 8 cm or more for 18 and 36 |
 
 The footprints wait until you look where the next one goes: in Colorful Home, pinch the lamp,
 then tilt down to the floor.
 
+Camera views changed on 2026-12-26 so the age control fits above the item, off the dotted line.
+From a lower view the control sits under the item: in Sunlit Room on top of the floor
+footprints, or, at 16 cm or less below, across the dotted line.
+
 ## Screenshot spots
 
-`shot_18`, `shot_24`, `shot_36`: Colorful Home (-35, 73, -340) on the dining table, camera
-(-50, -80, -300). Sunlit Room (0, 123, -500), camera (0, -64, -300);
-`sunlit-24-looking-lower.png` is the same spot with the camera at (0, -80, -300).
+`shot_18`, `shot_24`, `shot_36`, `shot_move_button`, `shot_moved_away`: Colorful Home
+(-35, 73, -340) on the dining table, camera (-50, -80, -300). Sunlit Room (0, 123, -500), camera
+(0, -64, -300). `video_18` and `video_24` use the video spots above.
 
 ## Out-of-view arrow (criterion 4)
 

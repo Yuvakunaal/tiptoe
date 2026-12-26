@@ -2,7 +2,31 @@
 
 Spots and camera poses: test-spots.md. Unit tests (`node --test tests/route.test.ts`): 20 of 20.
 
-## Latest code: climb arcs, reach-through rule, video spots
+## Latest code: dotted line to the item, rounded arcs, "Move this away"
+
+Every criterion passed in both rooms on this code.
+
+| LEAF scenario | Colorful Home | Sunlit Room |
+|---|---|---|
+| c0_basic_flow | pass | pass |
+| c1_scan (3 runs) | pass, pass, pass | pass, pass, pass |
+| c2_climb, c2_early_pinch | pass, pass | pass, pass |
+| c3_age | pass | pass |
+| c4_move_restore, c4_out_of_view_arrow | pass, pass | pass, pass |
+| c5_hide_again | pass | pass |
+| video_spot | pass (one fail, run from the wrong camera pose) | pass |
+
+Unit tests: 20 of 20. c2_climb now also checks that each arc rises no more than 15 cm over the
+higher footprint, and that the dotted line runs from the last footprint to the item.
+
+Screenshots (screenshots/room-scan/), judged by eye. Limits:
+
+- On a table top the walk ends directly under the item, so the dotted line is only a few cm long
+  and the handprint covers it. The last arc is what shows the connection.
+- Colorful Home video spot: the item is too high for the age control to fit above it, so the
+  dotted line is faint behind the control and breaks at the text.
+
+## Before these fixes: climb arcs, reach-through rule, video spots
 
 | LEAF scenario | Colorful Home | Sunlit Room |
 |---|---|---|
@@ -34,7 +58,7 @@ Every fail in this round:
 Criterion 1 (limit 2), Colorful floor / 37 / 73 cm: 0.28/0.81/0.54, 0.94/1.22/0.94,
 0.95/0.95/0.95. Sunlit floor / 34 / 37 cm: 0.25/0.25/0.51, 1.06/1.06/1.06, 0.93/0.93/1.49.
 
-### Screenshots (screenshots/room-scan/), judged by eye
+### Screenshots from that run, judged by eye
 
 Arcs, dots, both hands, the text line, and no overlap between text, control and item. When the
 Sunlit Room camera is aimed low there is no room above the item, so the control goes under the

@@ -26,5 +26,10 @@ export class ClimbScenario extends Scenario {
     expect(lens.lineText).toBe(climbLine(levels))
     expect(lens.arcCount, "an arc for every level").toBe(levels)
     expect(lens.climbHandCount, "two hands for every level").toBe(2 * levels)
+    for (const rise of lens.arcRises()) expect(rise <= 15, "arc rises " + rise.toFixed(1) + " cm").toBe(true)
+    const reach = lens.reachPoints()
+    const feet = lens.printPositions()
+    expect(reach[0].distance(feet[feet.length - 1]) < 1, "dotted line starts at the last footprint").toBe(true)
+    expect(reach[reach.length - 1].distance(lens.itemPosition!) < 1, "dotted line ends on the item").toBe(true)
   }
 }

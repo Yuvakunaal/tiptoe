@@ -31,6 +31,39 @@ export function polyMesh(polys: Poly[]): RenderMesh {
   return builder.getMesh()
 }
 
+/** A round line along a path that stays near one upright plane, the same from every side. */
+export function tubeMesh(path: (t: number) => vec3, radius: number): RenderMesh {
+  const segments = 48
+  const sides = 8
+  const along = path(1).sub(path(0))
+  const flat = new vec3(along.x, 0, along.z)
+  const aside = flat.length > 0.01 ? flat.normalize().cross(vec3.up()) : vec3.right()
+  const ring = (i: number): vec3[] => {
+    const t = i / segments
+    const tangent = path(Math.min(1, t + 0.005)).sub(path(Math.max(0, t - 0.005))).normalize()
+    const side = aside.sub(tangent.uniformScale(aside.dot(tangent))).normalize()
+    const normal = side.cross(tangent).normalize()
+    const centre = path(t)
+    const points: vec3[] = []
+    for (let k = 0; k < sides; k++) {
+      const a = (k / sides) * Math.PI * 2
+      points.push(centre.add(side.uniformScale(Math.cos(a) * radius)).add(normal.uniformScale(Math.sin(a) * radius)))
+    }
+    return points
+  }
+  const polys: Poly[] = []
+  let before = ring(0)
+  for (let i = 1; i <= segments; i++) {
+    const next = ring(i)
+    for (let k = 0; k < sides; k++) {
+      const j = (k + 1) % sides
+      polys.push({points: [before[k], before[j], next[j], next[k]]})
+    }
+    before = next
+  }
+  return polyMesh(polys)
+}
+
 export function addVisual(obj: SceneObject, mesh: RenderMesh, material: Material, order: number = 0): RenderMeshVisual {
   const visual = obj.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
   visual.mesh = mesh

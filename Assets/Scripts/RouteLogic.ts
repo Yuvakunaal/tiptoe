@@ -272,6 +272,17 @@ export function climbEdge(s: Top, from: Pt): {x: number; z: number; headingX: nu
 }
 
 const STRIDE = 16
+/** Scanned squares overhang a surface's real edge: things drawn on it are moved in this far (cm). */
+const INWARD = 5
+
+/** A point on a surface, moved a little towards its middle. */
+export function inward(s: Top, p: Pt): Pt {
+  const x = s.cells.reduce((n, c) => n + c.x, 0) / s.cells.length
+  const z = s.cells.reduce((n, c) => n + c.z, 0) / s.cells.length
+  const length = Math.hypot(x - p.x, z - p.z)
+  const t = length > 0 ? Math.min(INWARD, length) / length : 0
+  return {x: p.x + (x - p.x) * t, z: p.z + (z - p.z) * t}
+}
 
 /** Footprint positions along the floor and across each surface of the route. */
 export function planSteps(
@@ -298,6 +309,7 @@ export function planSteps(
       if (surface) {
         const n = nearest(surface, p)
         if (n.distance > 0) p = n.cell
+        p = inward(surface, p)
       }
       steps.push({x: p.x, z: p.z, h, headingX, headingZ, side: steps.length % 2 === 0 ? -1 : 1, on})
     }
