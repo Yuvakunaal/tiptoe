@@ -4,17 +4,18 @@ status: approved
 
 # Design brief: Tiptoe
 
-For parents of toddlers aged 18 months to 3 years. You put something up high, but your child grows and learns to climb. "Your safe spot expires." Tiptoe shows how a toddler could climb the room's own surfaces to it.
+For parents of toddlers aged 18 months to 3 years. You put something up high, but your child grows and learns to climb. "Your safe spot expires." Tiptoe shows where a toddler could climb to in the room.
 
 ## The one spatial moment
-Footprints climb the room's own surfaces to where I hid something.
+As I look around, footprints climb out from the floor, one level at a time, to every surface a child of this age can get onto.
 
 The full journey:
-1. I look around. Found surfaces glow briefly.
-2. I pinch a spot on any surface to hide the item there.
-3. I pick an age: 18, 24 or 36 months.
-4. Footprints walk the route, or it says "No route found in what you scanned".
-5. I pinch a step and choose "Move this away": it dims and the route updates within 2 s. I pinch it again to restore it.
+1. I look around. No pinch needed. The map starts at 18 months (default).
+2. Footprints and arcs spread to every climbable surface: all 1-climb surfaces, then 2, then 3+.
+3. Each reached surface is tinted by level, with its reachable area marked: a thin dotted line up to a small handprint with "hands reach N cm".
+4. 18 / 24 / 36 months is always visible and redraws the map.
+5. I pinch a step and choose "Move this away": that surface and everything that depended on it update within 2 s.
+6. Second action: I pinch "Check an item", pinch a spot, and check one item as built now (route, dotted reach, handprint). The same button, now "Back to map", returns me.
 
 ## Why it belongs on glasses
 - Uses: shares your view; draws in the world; leaves your body free.
@@ -26,7 +27,7 @@ The full journey:
 - Stand-in for the preview: the room is a Lens Studio Preview room. Surfaces are found with World Query. Moving furniture is a pinch.
 
 ## Route rules
-These are my assumptions, not research facts.
+These are my assumptions, not research facts. The climb map uses them unchanged. A surface at the same or a lower height reached by another climb counts as a further level (default).
 
 | Age | Max step up | Reach |
 |---|---|---|
@@ -48,19 +49,24 @@ These are my assumptions, not research facts.
 
 ## Where things live
 - Where the user is looking during the main task: around their own height and below, at the hiding spot and the surfaces leading to it, from wherever they stand.
-- Surface glow: on each found level surface, about 1 s, once (default).
+- Climb map: footprints and arcs from the floor to every reached surface, each surface tinted by level (1, 2, 3+ climbs), its reachable area marked.
+- Reachable area: the top of each reached surface is tinted, with one thin dotted line going up from it to a small handprint. The label "hands reach N cm" (surface height + reach at that age) shows while that level is animating; then only the line and handprint stay, dimmed. No rings, walls or volumes.
+- Surfaces that aren't reached: nothing drawn.
+- Focal point: only the newest level animates; earlier levels settle and dim (default). No clutter.
 - Item: a small glowing marker at the pinched spot, with a pinch area about 15 cm across (default).
-- Footprints: glowing light-teal child footprints, 12 cm long, on the floor and on the steps.
+- Footprints: glowing light-teal child footprints, 14 cm long, on the floor and on the steps.
 - Handprint: small, on the item.
-- Age slider: three big stops, 18 cm wide, placed 75 cm in front of me and a little below eye level when I hide the item, then stays put (default).
+- Age control: three big stops, 18 cm wide, always visible. On the map it sits low and centred, about 100 cm in front of me, 12 degrees below eye level. It stays put until I turn more than 15 degrees away, then glides back into view. It never covers footprints or arcs. In the one-item check it stays where it is now, near the item.
+- "Check an item" / "Back to map": one button next to the age control.
 - "Move this away": one button just above the pinched step, facing me (default).
 - Moved-away surface: faint outline with "Moved away" (default).
 - Text: one line at most, light colour, near the item or the step it's about (default).
 
 ## Hands and input
-- Hide the item: pinch a spot on any surface.
+- Check one item (second action): pinch "Check an item", then pinch a spot on any surface. The check works as built now.
+- Back to the map: pinch the same button, which reads "Back to map".
 - Change the age: pinch and drag the slider (default).
-- Move furniture away: pinch a step in the current route, then pinch "Move this away".
+- Move furniture away: pinch a step on the map or in the current route, then pinch "Move this away".
 - Restore: pinch the moved-away surface.
 - Hide somewhere else: pinch the hidden item. It lifts and the text reads "Pinch a new spot." The next pinch on any surface hides it there. Until then, pinching the item again puts it back.
 - Any other surface does nothing when pinched. The surface holding the item can't be moved away.
@@ -69,22 +75,23 @@ These are my assumptions, not research facts.
 - Voice (if any) and the button that does the same job: none.
 
 ## When things show
-- On opening: "Look around, including the floor" (default). Each surface glows briefly when first found.
-- After the first look: "Pinch a spot to hide something" once the floor and one other surface are found (default).
-- After hiding: the slider appears at 18 months (default), then the footprints walk in one print every 0.4 s with a soft tap (default).
-- Scanning carries on quietly. If there is no route, a newly found surface rechecks it (default).
-- When the age or the surfaces change: the old prints fade and the new result starts.
-- Footprints always start on the floor inside my view. If the route is out of view, a small arrow points to it, with a tap from that direction, and the footprints wait until I look there (default).
-- If no floor is in view, the arrow points down and the walk starts when the floor comes into view (default).
+- On opening: "Look around, including the floor" (default).
+- Map: it builds as I look, with no pinch. Newly scanned surfaces join it without redrawing what is already there (default).
+- Nothing glows or is drawn on a surface that isn't reached. The one exception: a surface I moved away keeps its faint outline, so I can pinch it back (default).
+- Map text, one line (default): "Can climb onto N surfaces", or "Nothing to climb found in what you scanned".
+- Changing the age redraws the map.
+- "Check an item": the map hides and the text reads "Pinch a spot". "Back to map" brings the map back.
+- In the one-item check: the footprints walk in one print every 0.4 s with a soft tap; they start on the floor inside my view; if the route is out of view, a small arrow points to it and the footprints wait; if no floor is in view, the arrow points down (default).
 - Colours: light only.
+- Never say "safe".
 
 ## Done criteria
-Each must pass in BOTH Sunlit Room and Colorful Home. Times start when I release the pinch. Test spots are picked in each room and written down (default).
-1. **Scan:** as I look around, level surfaces at different heights glow briefly, each within 2 s of being in view. There are no footprints or slider before I hide something.
-2. **Climb:** I hide the item on a spot that needs a climb. Within 1 s of the pinch, either the first print appears or "Looking..." shows. Once the scan has settled, the first print appears within 1 s. The prints go up real surfaces, and a handprint appears on the item.
-3. **Age:** in each room, a written-down spot gives a different answer at 18 and at 36 months: no route against a route, or a climb against "Within reach from the floor". Real scanned heights are checked before the spot is picked. A flat surface is used if one gives this; if none does, I hide the item on a wall by pinching it.
-4. **Move and restore:** I pinch a step and "Move this away": it dims, and within 2 s the route updates. A different route or "No route found in what you scanned" both count. If the new route is out of view, an arrow points to it. Pinching the dimmed surface brings a route back within 2 s.
-5. **Hide again:** I pinch the item and it says "Pinch a new spot." Pinching the item again puts it back. Pinching it once more and then a high spot nothing reaches gives "No route found in what you scanned".
+Each must pass in BOTH Sunlit Room and Colorful Home. Test spots and surfaces are picked in each room and written down (default).
+1. **Map:** as I look around with no pinch, every surface the rules allow gets footprints, a tint, and a dotted line with a handprint within 2 s of its scan settling. Nothing is drawn on any other surface.
+2. **Levels:** levels appear in order, 1, then 2, then 3+, each with its matching tint and "hands reach N cm" while it animates.
+3. **Age:** changing the age redraws the map within 2 s. A written-down surface is on the map at one age and not at another. The age control covers no footprints or arcs, and glides back after I turn more than 15 degrees away.
+4. **Move and restore:** I pinch a step and "Move this away": within 2 s that surface and everything that depended on it are gone or re-routed. Pinching the dimmed surface brings them back within 2 s.
+5. **Check one item:** from the map I pinch "Check an item", then a spot, and get the route as built now (first print or "Looking..." within 1 s, a handprint on the item), with its age answer and hide-again, then "Back to map" returns me to it.
 
 ## Changes approved after the brief
 
@@ -109,6 +116,10 @@ Each must pass in BOTH Sunlit Room and Colorful Home. Times start when I release
 - **2026-12-26, age control (approved by me).** It stays in one place near the item. It moves up
   or down only, to keep clear of the item, footprints, hands and arcs. The text sits above it.
 
+- **2026-12-26, climb map (asked for by me).** The main mode is now a map of every surface a child
+  of the chosen age can climb to, found with no pinch. Checking one item is the second action.
+  Surfaces no longer glow when found.
+
 ## Out of scope
 - Object recognition.
 - Actually detecting moved furniture.
@@ -119,6 +130,7 @@ Each must pass in BOTH Sunlit Room and Colorful Home. Times start when I release
 - Never say "safe".
 
 ## Risks and open questions
+- Footprints to every reached surface may crowd the view in a room with many climbable surfaces.
 - The age, step, gap and reach rules are my assumptions, not research facts.
 - Only what has been looked at is found. "No route found in what you scanned" does not mean there is none.
 - The spike missed some things (a TV bench and wall shelves in Colorful Home), and heights moved 1-3 cm between runs, so a surface near a limit can change the answer.
