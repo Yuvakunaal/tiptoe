@@ -12,7 +12,7 @@ As I look around, footprints climb out from the floor, one level at a time, to e
 The full journey:
 1. I look around. No pinch needed. The map starts at 18 months (default).
 2. Footprints and arcs spread to every climbable surface: all 1-climb surfaces, then 2, then 3+.
-3. Each reached surface is tinted by level, with its reachable area marked: a thin dotted line up to a small handprint with "hands reach N cm".
+3. Each reached surface is tinted by level, with its reachable area marked: a thin dotted line up to a small handprint. The surface I look at also shows "hands reach N cm".
 4. 18 / 24 / 36 months is always visible and redraws the map.
 5. I pinch a step and choose "Move this away": that surface and everything that depended on it update within 2 s.
 6. Second action: I pinch "Check an item", pinch a spot, and check one item as built now (route, dotted reach, handprint). The same button, now "Back to map", returns me.
@@ -50,7 +50,7 @@ These are my assumptions, not research facts. The climb map uses them unchanged.
 ## Where things live
 - Where the user is looking during the main task: around their own height and below, at the hiding spot and the surfaces leading to it, from wherever they stand.
 - Climb map: footprints and arcs from the floor to every reached surface, each surface tinted by level (1, 2, 3+ climbs), its reachable area marked.
-- Reachable area: the top of each reached surface is tinted, with one thin dotted line going up from it to a small handprint. The label "hands reach N cm" (surface height + reach at that age) shows while that level is animating; then only the line and handprint stay, dimmed. No rings, walls or volumes.
+- Reachable area: the top of each reached surface is tinted, with one thin dotted line going up from it to a small handprint. The label "hands reach N cm" (surface height + reach at that age) stands about 10 cm above the surface. Only one label shows at a time, for the reached surface nearest the centre of my view, and it stays while I look there. The line and handprint stay, dimmed once their level has settled. No rings, walls or volumes.
 - Surfaces that aren't reached: nothing drawn.
 - Focal point: only the newest level animates; earlier levels settle and dim (default). No clutter.
 - Item: a small glowing marker at the pinched spot, with a pinch area about 15 cm across (default).
@@ -88,8 +88,8 @@ These are my assumptions, not research facts. The climb map uses them unchanged.
 ## Done criteria
 Each must pass in BOTH Sunlit Room and Colorful Home. Test spots and surfaces are picked in each room and written down (default).
 1. **Map:** as I look around with no pinch, every surface the rules allow gets footprints, a tint, and a dotted line with a handprint within 2 s of its scan settling. Nothing is drawn on any other surface.
-2. **Levels:** levels appear in order, 1, then 2, then 3+, each with its matching tint and "hands reach N cm" while it animates.
-3. **Age:** changing the age redraws the map within 2 s. A written-down surface is on the map at one age and not at another. The age control covers no footprints or arcs, and glides back after I turn more than 15 degrees away.
+2. **Levels:** levels appear in order, 1, then 2, then 3+, each with its matching tint. One "hands reach N cm" label shows, about 10 cm above the reached surface nearest the centre of my view.
+3. **Age:** changing the age updates every 'hands reach' height within 2 s, and the map follows the step rule. The age control covers no footprints or arcs, and glides back after I turn more than 15 degrees away.
 4. **Move and restore:** I pinch a step and "Move this away": within 2 s that surface and everything that depended on it are gone or re-routed. Pinching the dimmed surface brings them back within 2 s.
 5. **Check one item:** from the map I pinch "Check an item", then a spot, and get the route as built now (first print or "Looking..." within 1 s, a handprint on the item), with its age answer and hide-again, then "Back to map" returns me to it.
 
@@ -119,6 +119,14 @@ Each must pass in BOTH Sunlit Room and Colorful Home. Test spots and surfaces ar
 - **2026-12-26, climb map (asked for by me).** The main mode is now a map of every surface a child
   of the chosen age can climb to, found with no pinch. Checking one item is the second action.
   Surfaces no longer glow when found.
+- **2026-12-26, map age criterion (approved by me).** "A written-down surface is on the map at one
+  age and not at another" is replaced with "changing the age updates every 'hands reach' height
+  within 2 s, and the map follows the step rule". No surface in either room showed the difference:
+  only the step limit changes the map (45 cm against 50 cm), and no stable surface falls between.
+  A unit test with a 48 cm step covers it.
+- **2026-12-26, reach labels (approved by me).** "hands reach N cm" moves from the top of the dotted
+  line to about 10 cm above the surface. One label at a time, for the reached surface nearest the
+  centre of my view, kept while I look there. It no longer depends on the level animating.
 
 ## Out of scope
 - Object recognition.

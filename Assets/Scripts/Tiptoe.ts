@@ -1390,7 +1390,8 @@ export class Tiptoe extends BaseScriptComponent {
     else if (this.sliderHost.enabled) this.layoutPanel()
     this.clearReach()
 
-    this.map.tick(now, this.eye())
+    const back = this.camera.getSceneObject().getTransform().getWorldRotation().multiplyVec3(vec3.forward())
+    this.map.tick(now, this.eye(), back.uniformScale(-1))
     this.updateFading(now)
     this.updateClimbs(now)
     this.placeLine()

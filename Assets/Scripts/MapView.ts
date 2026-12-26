@@ -20,6 +20,12 @@ const DONE_AFTER = 0.4
 /** A surface the scan loses for less than this is left as drawn. */
 const KEEP_MISSING = 0.75
 const FADE = 0.4
+/** The label stands this far above its surface (cm). */
+const LABEL_ABOVE = 10
+/** Another surface takes the label once it is this much nearer the middle of the view (degrees). */
+const LABEL_HOLD = 4
+/** No label when even the nearest surface is this far from the middle of the view (degrees). */
+const LABEL_VIEW = 22
 const LABEL_SIZE = 80
 
 type Print = {obj: SceneObject; step: Step}
@@ -36,6 +42,8 @@ export type Node = {
   tint: SceneObject
   tintKey: string
   reach: SceneObject
+  /** How far up the child's hands reach from this surface, at the age drawn. */
+  height: number
   label: Text
   /** The reach line's foot, and the handprint at its top. */
   foot: vec3
@@ -52,6 +60,7 @@ export class MapView {
   private fading: {node: Node; start: number}[] = []
   readonly root: SceneObject
   private meshes: {[side: number]: RenderMesh} = {}
+  private labelled: Node | null = null
 
   constructor(
     parent: SceneObject,
@@ -197,6 +206,7 @@ export class MapView {
       tint,
       tintKey: "",
       reach,
+      height,
       label,
       foot,
       top,
@@ -214,6 +224,11 @@ export class MapView {
     const key = surface.cells.length + ":" + Math.round(surface.h)
     if (key === node.tintKey) return
     node.tintKey = key
+    // The measured height settles as the scan fills in: the line, handprint and label follow it.
+    node.foot.y = floorY + surface.h + 1
+    node.top = node.foot.add(new vec3(0, node.height, 0))
+    node.reach.getTransform().setWorldPosition(node.foot)
+    node.label.text = reachLine(Math.round(surface.h + node.height))
     const r = CELL / 2
     const y = floorY + surface.h + 0.4
     const quads = surface.cells.slice(0, 1500).map((c) => ({
@@ -225,8 +240,7 @@ export class MapView {
     visual.renderOrder = 2
   }
 
-  tick(time: number, eye: vec3): void {
-    const labels: Node[] = []
+  tick(time: number, eye: vec3, forward: vec3): void {
     for (const node of this.list()) {
       const age = time - node.start
       node.prints.forEach((p, i) => {
@@ -242,41 +256,38 @@ export class MapView {
       // The line and handprint turn to face the user, staying upright.
       const toEye = eye.sub(node.foot)
       node.reach.getTransform().setWorldRotation(quat.angleAxis(Math.atan2(toEye.x, toEye.z), vec3.up()))
-      if (time < node.animUntil) {
-        labels.push(node)
-        Draw.moveDots(node.climb, eye, time)
-      } else if (!node.dimmed) this.dim(node)
+      if (time < node.animUntil) Draw.moveDots(node.climb, eye, time)
+      else if (!node.dimmed) this.dim(node)
     }
-    this.placeLabels(labels, eye)
+    this.placeLabel(eye, forward)
     this.fade(time)
   }
 
-  /** Each label sits over its handprint, lifted until it is clear of the ones already placed. */
-  private placeLabels(nodes: Node[], eye: vec3): void {
-    const placed: {x: number; y: number}[] = []
-    for (const node of nodes) {
-      const distance = eye.distance(node.top)
-      const at = {x: 0, y: 0}
-      const toTop = node.top.sub(eye)
-      // Angles from the eye: across and up.
-      at.x = Math.atan2(toTop.x, -toTop.z)
-      at.y = Math.atan2(toTop.y, Math.hypot(toTop.x, toTop.z))
-      let lift = 0
-      while (placed.some((p) => Math.abs(p.x - at.x) < 0.17 && Math.abs(p.y - at.y - lift) < 0.035)) lift += 0.035
-      placed.push({x: at.x, y: at.y + lift})
-      const obj = node.label.getSceneObject()
-      const position = node.top.add(new vec3(0, 9 + lift * distance, 0))
-      obj.getTransform().setWorldPosition(position)
-      obj.getTransform().setWorldRotation(quat.lookAt(eye.sub(position).normalize(), vec3.up()))
-      obj.getTransform().setWorldScale(vec3.one().uniformScale(Math.max(1, distance / 130)))
-      obj.enabled = true
+  /** One label at a time: over the reached surface nearest the middle of the view. */
+  private placeLabel(eye: vec3, forward: vec3): void {
+    const off = (n: Node) => Math.acos(MathUtils.clamp(n.foot.sub(eye).normalize().dot(forward), -1, 1)) * MathUtils.RadToDeg
+    let best: Node | null = null
+    for (const n of this.list()) {
+      if (n.reach.enabled && (!best || off(n) < off(best))) best = n
     }
+    let current = this.labelled && this.nodes.get(this.labelled.id) === this.labelled && this.labelled.reach.enabled ? this.labelled : null
+    // It stays while the user looks there.
+    if (best && (!current || off(current) > off(best) + LABEL_HOLD)) current = best
+    if (current && off(current) > LABEL_VIEW) current = null
+    if (this.labelled && this.labelled !== current) this.labelled.label.getSceneObject().enabled = false
+    this.labelled = current
+    if (!current) return
+    const obj = current.label.getSceneObject()
+    const at = current.foot.add(new vec3(0, LABEL_ABOVE - 1, 0))
+    obj.getTransform().setWorldPosition(at)
+    obj.getTransform().setWorldRotation(quat.lookAt(eye.sub(at).normalize(), vec3.up()))
+    obj.getTransform().setWorldScale(vec3.one().uniformScale(Math.max(1, eye.distance(at) / 130)))
+    obj.enabled = true
   }
 
   /** An earlier level settles: fainter, no moving dots, no label. */
   private dim(node: Node): void {
     node.dimmed = true
-    node.label.getSceneObject().enabled = false
     node.climb.dots.forEach((d) => (d.enabled = false))
     node.printMaterial.mainPass.baseColor = Draw.tint(Draw.TEAL, 0.55)
     node.tintMaterial.mainPass.baseColor = Draw.tint(node.tintMaterial.mainPass.baseColor, 0.22)

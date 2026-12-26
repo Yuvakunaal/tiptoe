@@ -25,6 +25,11 @@ export type Room = {
   video: Spot
   /** A spot that still has a route after its first step is moved away (out-of-view arrow). */
   arrow: Spot
+  /**
+   * A surface two climbs up, and where to stand (cm from the start) and look (degrees left, degrees
+   * down as negative) to scan it.
+   */
+  second: Spot & {walkX: number; walkZ: number; yaw: number; pitch: number}
 }
 
 const COLORFUL: Room = {
@@ -39,6 +44,7 @@ const COLORFUL: Room = {
   nothingReaches: {x: 0, h: 155, z: -621},
   video: {x: -54, h: 178, z: -346},
   arrow: {x: -67, h: 73, z: -359},
+  second: {x: -55, h: 73, z: -350, walkX: 0, walkZ: 0, yaw: 0, pitch: -20},
 }
 
 const SUNLIT: Room = {
@@ -53,6 +59,7 @@ const SUNLIT: Room = {
   nothingReaches: {x: 0, h: 172, z: -503},
   video: {x: 20, h: 140, z: -500},
   arrow: {x: 25, h: 80, z: -500},
+  second: {x: 125, h: 62, z: -485, walkX: 100, walkZ: -250, yaw: -6, pitch: -28},
 }
 
 export function lens(): Tiptoe {
@@ -176,6 +183,7 @@ export async function hideAt(finger: Finger, spot: Spot): Promise<number> {
 export async function slideTo(knob: number): Promise<void> {
   const interactable = await control("AgeSlider")
   const slider = interactable.getSceneObject().getComponent(Slider.getTypeName()) as Slider
+  await still(interactable.getSceneObject())
   const scripted = new DefaultLeafInteractor()
   scripted.eventTimeoutMs = 5000
   const right = knob > slider.knobValue
@@ -195,6 +203,25 @@ export async function slideTo(knob: number): Promise<void> {
   } finally {
     stop()
   }
+}
+
+/**
+ * Waits until something has stopped moving. LEAF's scripted drag measures from the control's own
+ * position, so a control still gliding would add its travel to the drag. A real drag does not.
+ */
+async function still(obj: SceneObject): Promise<void> {
+  let last = obj.getTransform().getWorldPosition()
+  let since = getTime()
+  await waitUntil(
+    () => {
+      const now = obj.getTransform().getWorldPosition()
+      if (now.distance(last) > 0.2) since = getTime()
+      last = now
+      return getTime() - since >= 0.5
+    },
+    5000,
+    () => obj.name + " to stop moving"
+  )
 }
 
 export function surfaceAt(x: number, z: number, h: number): SurfaceInfo | undefined {

@@ -11,7 +11,12 @@ export class MapScenario extends Scenario {
   async run(): Promise<void> {
     const room = await m.mapDrawn()
     await sleep(3000)
-    await waitUntil(() => d.lens().mapNodes().every(m.drawn), 3000, () => "every climb drawn")
+    // Every climb drawn, and nothing that was taken away still fading.
+    await waitUntil(
+      () => d.lens().mapNodes().every(m.drawn) && findSceneObjectByName("ClimbMap")!.getChildrenCount() === d.lens().mapNodes().length,
+      3000,
+      () => "every climb drawn and no other"
+    )
     const lens = d.lens()
     print("[Tiptoe map] " + room.name + ": " + m.describe())
     print("[Tiptoe map] surfaces seen: " + lens.surfaceList().map((s) => `#${s.id} ${Math.round(s.h)}cm x${s.cells.length}`).join("; "))
