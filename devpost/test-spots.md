@@ -8,6 +8,24 @@ Each spot is x, height above the floor, z, in cm. Set the preview camera before 
 | Colorful Home | (-50, -80, -300) | (-67, 73, -359), table | (2, 103, -618), wall | (0, 155, -621), wall |
 | Sunlit Room | (0, -80, -300) | (0, 123, -500), wall above sideboard | (-271, 103, -280), side wall; camera looks at (-250, -90, -200) | (0, 172, -503), wall |
 
+## Video spots: no route at 18 months, a climb at 36
+
+Real scanned surfaces, no rule changes. Checked by the `video_spot` LEAF scenario.
+
+| Room | Camera looks at | Pinch | 18 | 24 | 36 | Closest limit |
+|---|---|---|---|---|---|---|
+| Colorful Home | (-50, -60, -300) | (-54, 178, -346): the lamp over the dining table | no route | no route | 2 steps: chair (37 cm), table (72 cm) | about 5 cm (24 and 36) |
+| Sunlit Room | (0, -80, -300) | (20, 140, -500): wall above the sideboard | no route | no route | 1 step: sideboard (37 cm) | about 3 cm (24); 8 cm or more for 18 and 36 |
+
+The footprints wait until you look where the next one goes: in Colorful Home, pinch the lamp,
+then tilt down to the floor.
+
+## Screenshot spots
+
+`shot_18`, `shot_24`, `shot_36`: Colorful Home (-35, 73, -340) on the dining table, camera
+(-50, -80, -300). Sunlit Room (0, 123, -500), camera (0, -64, -300);
+`sunlit-24-looking-lower.png` is the same spot with the camera at (0, -80, -300).
+
 ## Out-of-view arrow (criterion 4)
 
 Colorful Home uses its climb spot: moving the first chair leaves a climb by another way.

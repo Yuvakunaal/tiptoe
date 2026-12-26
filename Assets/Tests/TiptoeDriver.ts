@@ -21,6 +21,8 @@ export type Room = {
   /** No route at 18 months, within reach from the floor at 36. */
   age: Spot
   nothingReaches: Spot
+  /** For the video: no route at 18 months, a climb at 36. */
+  video: Spot
   /** A spot that still has a route after its first step is moved away (out-of-view arrow). */
   arrow: Spot
 }
@@ -35,6 +37,7 @@ const COLORFUL: Room = {
   shot: {x: -35, h: 73, z: -340},
   age: {x: 2, h: 103, z: -618},
   nothingReaches: {x: 0, h: 155, z: -621},
+  video: {x: -54, h: 178, z: -346},
   arrow: {x: -67, h: 73, z: -359},
 }
 
@@ -48,6 +51,7 @@ const SUNLIT: Room = {
   shot: {x: 0, h: 123, z: -500},
   age: {x: -271, h: 103, z: -280},
   nothingReaches: {x: 0, h: 172, z: -503},
+  video: {x: 20, h: 140, z: -500},
   arrow: {x: 25, h: 80, z: -500},
 }
 
@@ -170,7 +174,9 @@ export async function slideTo(knob: number): Promise<void> {
   const step = Math.abs(knob - slider.knobValue) > 0.75 ? 1.5 : 0.6
   // The slider faces the viewer, so drag along its own x axis.
   const axis = interactable.getSceneObject().getTransform().right.normalize()
-  const perFrame = axis.uniformScale(right ? step : -step)
+  // The control is drawn larger the further off it is.
+  const scale = interactable.getSceneObject().getTransform().getWorldScale().x
+  const perFrame = axis.uniformScale((right ? step : -step) * scale)
   const stop = interactable.onDragUpdate.add(() => {
     if (right ? slider.knobValue >= knob - 0.05 : slider.knobValue <= knob + 0.05) {
       perFrame.x = perFrame.y = perFrame.z = 0

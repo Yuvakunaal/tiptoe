@@ -89,12 +89,76 @@ function covered(p: Pt, cells: Pt[]): boolean {
   return sides === 15
 }
 
-/** Where a child on the floor can stand to get at the item: open floor within 30 cm sideways. */
-export function floorSpot(surfaces: Top[], item: Item, from: Pt): Pt | null {
+/** A surface this close to the item's height, with the item on it, is the one holding it. */
+const HOLDS_HEIGHT = 6
+const HOLDS_DISTANCE = 8
+
+/** Convex hull, anticlockwise in (x, z). */
+function hull(points: Pt[]): Pt[] {
+  const sorted = points.slice().sort((a, b) => a.x - b.x || a.z - b.z)
+  const turn = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x)
+  const half = (list: Pt[]) => {
+    const out: Pt[] = []
+    for (const p of list) {
+      while (out.length > 1 && turn(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop()
+      out.push(p)
+    }
+    out.pop()
+    return out
+  }
+  return half(sorted).concat(half(sorted.reverse()))
+}
+
+function inside(p: Pt, outline: Pt[]): boolean {
+  return (
+    outline.length > 2 &&
+    outline.every((a, i) => {
+      const b = outline[(i + 1) % outline.length]
+      return (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x) >= 0
+    })
+  )
+}
+
+/**
+ * The outline of the surface the item is on, gaps in the scan included; empty for an item on a wall.
+ * Pieces at the same height within the gap limit of each other count as one surface.
+ */
+export function outlineHolding(surfaces: Top[], item: Item): Pt[] {
+  let rest = surfaces.filter((s) => !s.moved && s.h > FLOOR_BAND && Math.abs(s.h - item.h) <= HOLDS_HEIGHT)
+  while (rest.length) {
+    const group = [rest[0]]
+    rest = rest.slice(1)
+    for (let i = 0; i < group.length; i++) {
+      const near = rest.filter((s) => close(group[i], s))
+      rest = rest.filter((s) => near.indexOf(s) < 0)
+      group.push(...near)
+    }
+    const h = CELL / 2
+    const corners: Pt[] = []
+    for (const s of group) {
+      for (const c of s.cells) {
+        for (const [dx, dz] of [[-h, -h], [-h, h], [h, -h], [h, h]]) corners.push({x: c.x + dx, z: c.z + dz})
+      }
+    }
+    const outline = hull(corners)
+    if (inside(item, outline) || group.some((s) => nearest(s, item).distance <= HOLDS_DISTANCE)) return outline
+  }
+  return []
+}
+
+/** Open floor a child can reach up from: nothing over it, and not under the surface holding the item. */
+function standable(surfaces: Top[], item: Item): (p: Pt) => boolean {
   // A surface between the floor and the item is in the way of anyone standing under it.
   const under = surfaces.filter((s) => !s.moved && s.h > FLOOR_BAND && s.h <= item.h + FLOOR_BAND)
   const cells = under.reduce((all: Pt[], s) => all.concat(s.cells), [])
-  const open = (p: Pt) => !covered(p, cells)
+  // A child can't reach through a surface.
+  const outline = outlineHolding(surfaces, item)
+  return (p) => !covered(p, cells) && !inside(p, outline)
+}
+
+/** Where a child on the floor can stand to get at the item: open floor within 30 cm sideways. */
+export function floorSpot(surfaces: Top[], item: Item, from: Pt): Pt | null {
+  const open = standable(surfaces, item)
   const facing = Math.atan2(from.z - item.z, from.x - item.x)
   for (const radius of [0, 10, STANDING_ROOM, 20, REACH_SIDE]) {
     // Try the side nearest the start first.
@@ -114,15 +178,14 @@ export function floorSpot(surfaces: Top[], item: Item, from: Pt): Pt | null {
  * from where the answer was worked out (`from`), so that a floor answer always has a walk.
  */
 export function walkEnd(surfaces: Top[], item: Item, start: Pt, obstacles: Pt[] = [], from: Pt = start): Pt | null {
-  const under = surfaces.filter((s) => !s.moved && s.h > FLOOR_BAND && s.h <= item.h + FLOOR_BAND)
-  const cells = under.reduce((all: Pt[], s) => all.concat(s.cells), [])
+  const open = standable(surfaces, item)
   const off = (p: Pt, q: Pt) => Math.hypot(p.x - q.x, p.z - q.z)
   const seen = surfaces
     .filter((s) => !s.moved && s.h <= FLOOR_BAND)
     .reduce((all: Pt[], s) => all.concat(s.cells), [])
     .filter((p) => {
       const out = item.facing ? (p.x - item.x) * item.facing.x + (p.z - item.z) * item.facing.z : STANDING_ROOM
-      return off(p, item) <= REACH_SIDE && out >= STANDING_ROOM && !covered(p, cells)
+      return off(p, item) <= REACH_SIDE && out >= STANDING_ROOM && open(p)
     })
     .sort((a, b) => off(a, item) - off(b, item) || off(a, start) - off(b, start))
   // 1.5 squares: the square itself and the eight round it.
@@ -189,6 +252,24 @@ export function findRoute(surfaces: Top[], item: Item, age: Age, start: Pt, curr
 
 /** on = id of the surface the print is on; 0 is the floor. */
 export type Step = {x: number; z: number; h: number; headingX: number; headingZ: number; side: number; on: number}
+
+/** Where a child gets a hand on a surface when climbing onto it from a point, and which way they face. */
+export function climbEdge(s: Top, from: Pt): {x: number; z: number; headingX: number; headingZ: number} {
+  const entry = nearest(s, from).cell
+  const dx = entry.x - from.x
+  const dz = entry.z - from.z
+  const length = Math.hypot(dx, dz)
+  const headingX = length > 0.01 ? dx / length : 0
+  const headingZ = length > 0.01 ? dz / length : -1
+  // Walk back towards the child to the last point still on the surface, then a little way in.
+  let back = 0
+  while (back < 200 && nearest(s, {x: entry.x - headingX * (back + 1), z: entry.z - headingZ * (back + 1)}).distance === 0) {
+    back++
+  }
+  const inset = Math.min(back, 5)
+  const at = back - inset
+  return {x: entry.x - headingX * at, z: entry.z - headingZ * at, headingX, headingZ}
+}
 
 const STRIDE = 16
 

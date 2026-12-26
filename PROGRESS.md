@@ -7,24 +7,30 @@ furniture of v1 (tag `v1-marked-furniture`). `main` is unchanged by this work.
 ## Done
 - World Query scan, level surfaces, route rules, footprints, age slider, move and restore,
   hide again, out-of-view arrow.
-- Visual fixes (item, text, age control, footprints, end of walk), checked by screenshot in both
-  rooms at 18, 24 and 36 (devpost/screenshots/room-scan/).
-- LEAF: all criteria passed in both rooms afterwards (devpost/test-results.md).
-- Unit tests 18/18.
-- One approved change to the brief: criterion 2 (recorded in devpost/design-brief.md).
+- Visual fixes (item, text, age control, footprints, end of walk).
+- A child can't reach through the surface holding the item (approved change, unit tested).
+- Climb arcs with moving dots, both hands on each edge, "Reachable by climbing: N step(s)."
+- Age control stays by the item and moves up or down only (approved).
+- A video spot in each room (devpost/test-spots.md).
+- LEAF: all criteria passed in both rooms on the latest code (devpost/test-results.md).
+- Unit tests 20/20. Screenshots of both rooms at 18, 24 and 36 (devpost/screenshots/room-scan/).
 
 ## Left for you
-- Decide on the dining table answer in Colorful Home (devpost/test-results.md, "Open").
-- Approve or reject the age control sliding up and down (devpost/design-brief.md).
 - Try the journey by hand with the mouse in Interactive Preview.
 - Look at it moving: the tests read scene state, and the screenshots are stills.
 - Write the README "About" section.
 - Push when ready, then record the video and make the repo public (brief, "After the build").
 
+## Known limits
+- A surface's outline is the convex hull of its scanned squares, so an L-shaped surface also
+  covers the floor inside its bend.
+- With the view aimed low at a high item, the age control sits under the climb, not by the item.
+- One criterion 2 run took 5.05 s (limit 1 s), the first run after a recompile.
+
 ## Not verified
 - Anything on real glasses: scanning a real room, pinching at distance, comfort, sound.
 - A fresh clone of this branch.
-- "Looking..." lasted 1.6 to 5.2 s after a pinch in the preview. On glasses, with the head
+- "Looking..." lasted 1.1 to 6.0 s after a pinch in the preview. On glasses, with the head
   moving, it may last longer: it ends only once the scan near the spot holds still.
 
 ## Working with LEAF through MCP

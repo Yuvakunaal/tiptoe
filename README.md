@@ -26,8 +26,9 @@ The design brief is in [devpost/design-brief.md](devpost/design-brief.md).
 2. Pinch a spot on any surface or wall. "Looking..." shows while the scan round it is still
    filling in.
 3. Pick 18, 24 or 36 months on the slider.
-4. Footprints walk to the item, or a line says why there are none: "No route found in what you
-   scanned", or "Within reach from the floor."
+4. Footprints walk to the item. A climb shows an arc from each level to the next, with both
+   hands on the edge, and reads "Reachable by climbing: N step(s)." An item reachable without
+   climbing reads "Within reach from the floor." Otherwise: "No route found in what you scanned".
 5. Pinch a footprint on furniture, then "Move this away". Pinch the dimmed surface to bring it
    back. Pinch the item to hide it somewhere else.
 
@@ -53,6 +54,7 @@ The reach and step numbers below are **our assumptions, not research**.
 - Heights within 3 cm are one surface. Patches under 20 x 20 cm are ignored.
 - The floor is the lowest large surface seen. A lower one found later takes its place.
 - Fewest hops wins, then shortest. The current route is kept while it still works.
+- A child can't reach through the surface holding the item, gaps in its scan included.
 - A child can't stand under furniture, in an unscanned gap inside it, or within 14 cm of a wall
   that holds the item.
 - No answer is given until the scan within 1 m of the spot has held still for about 1 s.

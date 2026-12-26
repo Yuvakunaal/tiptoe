@@ -1,5 +1,6 @@
 import {Scenario} from "Leaf.lspkg/Scenarios/scenario/Scenario"
 import {expect} from "Leaf.lspkg/Utils/common/Expect"
+import {climbLine} from "../Scripts/Tiptoe"
 import * as d from "./TiptoeDriver"
 
 /** 2: a print or "Looking..." within 1 s, then a print within 1 s of the scan settling. */
@@ -21,6 +22,9 @@ export class ClimbScenario extends Scenario {
     expect(Math.max(...steps.map((s) => s.h)), "goes up").toBeGreaterThan(30)
     print("[Tiptoe test] climbed " + steps.map((s) => Math.round(s.h)).filter((h, i, a) => h !== a[i - 1]).join(" > ") + " cm")
     expect(lens.handprintVisible).toBe(true)
-    expect(lens.lineText).toBe("")
+    const levels = lens.routeIds.length
+    expect(lens.lineText).toBe(climbLine(levels))
+    expect(lens.arcCount, "an arc for every level").toBe(levels)
+    expect(lens.climbHandCount, "two hands for every level").toBe(2 * levels)
   }
 }

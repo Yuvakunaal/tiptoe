@@ -11,6 +11,7 @@ import {AgeScenario} from "./AgeScenario"
 import {MoveRestoreScenario} from "./MoveRestoreScenario"
 import {HideAgainScenario} from "./HideAgainScenario"
 import {ArrowScenario} from "./ArrowScenario"
+import {VideoSpotScenario} from "./VideoSpotScenario"
 
 @component
 export class LeafIndex extends BaseScriptComponent {
@@ -27,5 +28,6 @@ export class LeafIndex extends BaseScriptComponent {
     {id: "shot_18", typename: Shot18Scenario.getTypeName()},
     {id: "shot_24", typename: Shot24Scenario.getTypeName()},
     {id: "shot_36", typename: Shot36Scenario.getTypeName()},
+    {id: "video_spot", typename: VideoSpotScenario.getTypeName()},
   ]
 }

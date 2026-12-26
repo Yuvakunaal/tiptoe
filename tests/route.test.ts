@@ -1,7 +1,7 @@
 // Run from the repo root: node --test tests/route.test.ts
 import {test} from "node:test"
 import assert from "node:assert/strict"
-import {findRoute, planSteps, nearest, walkEnd} from "../Assets/Scripts/RouteLogic.ts"
+import {findRoute, planSteps, nearest, walkEnd, climbEdge, outlineHolding} from "../Assets/Scripts/RouteLogic.ts"
 import type {Age, Item, Top} from "../Assets/Scripts/RouteLogic.ts"
 import {Grid, floorOf} from "../Assets/Scripts/Surfaces.ts"
 
@@ -193,7 +193,7 @@ test("a floor answer always has a walk, wherever the walk starts", () => {
   let floorAnswers = 0
   for (let room = 0; room < 300; room++) {
     const top = {id: 2, h: 70, moved: false, cells: square(-45, 45, -45, 45).filter(() => random() > 0.12)}
-    const item = {x: random() * 40 - 20, z: random() * 40 - 20, h: 73}
+    const item = {x: 25 + random() * 18, z: random() * 40 - 20, h: 73}
     const from = {x: random() * 400 - 200, z: 150}
     const route = findRoute([top], item, 24, from)
     if (route.kind !== "floor") continue
@@ -202,4 +202,28 @@ test("a floor answer always has a walk, wherever the walk starts", () => {
     assert.ok(planSteps(route, [top], item, start, [], from).length > 0)
   }
   assert.ok(floorAnswers > 0, "the rooms exercise floor answers")
+})
+
+test("a child can't reach through the surface holding the item, gaps and all", () => {
+  // A table 80 x 100 cm with an open notch in one side, as a half-scanned edge has, and floor seen under it.
+  const cells = square(105, 175, 5, 95).filter((c) => !(c.x <= 135 && c.z >= 35 && c.z <= 65))
+  const table = {id: 2, h: 73, moved: false, cells}
+  const floor = {id: 1, h: 0, moved: false, cells: square(45, 235, -55, 155)}
+  // In the middle: every spot within 30 cm sideways is inside the table's outline.
+  const middle = {x: 140, z: 50, h: 76}
+  assert.equal(outlineHolding([floor, table], middle).length > 2, true)
+  assert.notEqual(route(middle, 36, [floor, table]).kind, "floor")
+  assert.equal(walkEnd([floor, table], middle, START)?.x ?? null, null)
+  // By the edge: reached from floor outside the outline.
+  const edge = {x: 110, z: 20, h: 76}
+  assert.equal(route(edge, 36, [floor, table]).kind, "floor")
+  const end = walkEnd([floor, table], edge, START)!
+  assert.ok(end.x < 100 || end.z < 0, "ends outside the outline")
+  // An item on a wall is not held by any surface.
+  assert.deepEqual(outlineHolding([floor, table], {x: 140, z: 50, h: 105}), [])
+})
+
+test("the climbing hand goes on the edge facing the child", () => {
+  const at = climbEdge(SEAT, {x: 40, z: 25})
+  assert.deepEqual([at.x, at.z, at.headingX, at.headingZ], [105, 25, 1, 0])
 })

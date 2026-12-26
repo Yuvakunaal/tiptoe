@@ -1,8 +1,8 @@
 # Test results (2026-12-26, Lens Studio 5.26.0 Preview, no device)
 
-Spots and camera poses: test-spots.md. Unit tests (`node --test tests/route.test.ts`): 18 of 18.
+Spots and camera poses: test-spots.md. Unit tests (`node --test tests/route.test.ts`): 20 of 20.
 
-## After the visual fixes (latest code)
+## Latest code: climb arcs, reach-through rule, video spots
 
 | LEAF scenario | Colorful Home | Sunlit Room |
 |---|---|---|
@@ -12,19 +12,39 @@ Spots and camera poses: test-spots.md. Unit tests (`node --test tests/route.test
 | c3_age | pass | pass |
 | c4_move_restore, c4_out_of_view_arrow | pass, pass | pass, pass |
 | c5_hide_again | pass | pass |
+| video_spot | pass | pass |
 | shot_18, shot_24, shot_36 (screenshots only) | pass | pass |
 
-One further run of shot_36 timed out as the first run after a recompile, and passed when repeated.
-Screenshots: screenshots/room-scan/.
+The same criteria also all passed once in both rooms on code from earlier in this round, before
+the last two layout fixes (text cut off at the right edge; a hand drawn over the text).
 
-Fails on the way, on earlier code of the same day: shot_24 timed out twice as the first runs
-after adding it, then passed; shot_24 in Colorful Home failed once because a floor answer had no
-walk (fixed, with a unit test).
+Every fail in this round:
+- c2_climb, Colorful Home, first run after a recompile and room load: failed, nothing shown until
+  5.05 s after release (limit 1 s). Passed on repeat and on every later run. Worth watching.
+- video_spot, while it was being written: failed once because the camera did not include the
+  spot, and once because the walk waits for the view to reach the footprints.
 
-**Open: the dining table answer is not steady.** The item 73 cm up in Colorful Home usually
-answers "Within reach from the floor", but has answered a climb after more of the table top was
-scanned. Gaps in the scanned table top let floor under it count as a standing spot, so the walk
-ends under the table. Not fixed: it is a route rule, outside a visual fix.
+### Seconds
+
+| Room, run | "Looking..." after pinch | Scan settled after pinch | First print after settled |
+|---|---|---|---|
+| Colorful c0 / c2 / early | 0.13 / 0.15 / 0.08 | 2.72 / 1.40 / 3.37 | 0.64 / 0.61 / 0.61 |
+| Sunlit c0 / c2 / early | 0.15 / 0.12 / 0.15 | 4.34 / 1.10 / 6.00 | 0.61 / 0.63 / 0.65 |
+
+Criterion 1 (limit 2), Colorful floor / 37 / 73 cm: 0.28/0.81/0.54, 0.94/1.22/0.94,
+0.95/0.95/0.95. Sunlit floor / 34 / 37 cm: 0.25/0.25/0.51, 1.06/1.06/1.06, 0.93/0.93/1.49.
+
+### Screenshots (screenshots/room-scan/), judged by eye
+
+Arcs, dots, both hands, the text line, and no overlap between text, control and item. When the
+Sunlit Room camera is aimed low there is no room above the item, so the control goes under the
+climb, well below the item (sunlit-24-looking-lower.png).
+
+### Tests that changed
+- ClimbScenario now expects the climb line, one arc and two hands per level (it expected no text).
+- The unit test "a floor answer always has a walk" now places its random items near a table edge:
+  under the new rule an item in the middle of a table has no floor answer.
+- The slider drag in the tests scales with the control's size.
 
 ## Run before the visual fixes: 20 LEAF runs, 20 passed
 

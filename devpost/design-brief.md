@@ -40,6 +40,8 @@ These are my assumptions, not research facts.
 - Walls can hold an item but are never climbing steps.
 - The floor is the lowest large surface found (default).
 - Reach is measured up from where the child stands, and no more than 30 cm sideways, including from the floor (default).
+- **A child can't reach through a surface.** "Within reach from the floor" only counts from floor
+  outside the outline of the surface holding the item. Gaps inside the outline count as surface.
 - Fewest hops wins, then shortest (default). The current route is kept while it still works (default).
 - **Within reach from the floor:** footprints walk straight to the item on the floor, a handprint appears on it, and the text reads "Within reach from the floor." No climb is shown. Changing the age rechecks it.
 - **No route:** the text reads "No route found in what you scanned". No partial climb is shown (default).
@@ -97,9 +99,15 @@ Each must pass in BOTH Sunlit Room and Colorful Home. Times start when I release
   overlapping the control or the item. Three clear age stops, no other circles. Footprints are
   bare feet about 14 cm long (was 12 cm), left and right alternating. The walk ends at the floor
   spot nearest the item.
-- **2026-12-26, age control height (chosen during the build, not yet approved).** The control
-  still stays where it was put, but slides up or down to keep clear of the item and footprints.
-  The text sits above the control instead of near the item.
+- **2026-12-26, reach through a surface (approved by me).** A child can't reach through a
+  surface: "Within reach from the floor" only counts from floor outside the outline of the
+  surface holding the item, and gaps inside the outline count as surface. Why: in Colorful Home
+  the walk ended under the dining table, through a gap in its scanned top.
+- **2026-12-26, climbs (asked for by me).** Every climb shows a bright arc with moving dots from
+  one level to the next, and both handprints on the edge being climbed. A climb answer also gets
+  the line "Reachable by climbing: N step(s)."
+- **2026-12-26, age control (approved by me).** It stays in one place near the item. It moves up
+  or down only, to keep clear of the item, footprints, hands and arcs. The text sits above it.
 
 ## Out of scope
 - Object recognition.

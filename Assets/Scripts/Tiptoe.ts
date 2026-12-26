@@ -7,7 +7,7 @@ import {InteractorInputType, InteractorTriggerType} from "InteractionKit.lspkg/C
 import {Button} from "UIKit.lspkg/Scripts/Components/Button/Button"
 import {addContentToElement} from "UIKit.lspkg/Scripts/Components/Content/ElementContentFactory"
 import {Slider} from "UIKit.lspkg/Scripts/Components/Slider/Slider"
-import {Age, Item, Route, Step, Top, findRoute, nearest, planSteps, walkEnd} from "./RouteLogic"
+import {Age, Item, Route, Step, Top, climbEdge, findRoute, nearest, planSteps, walkEnd} from "./RouteLogic"
 import {CELL, Found, Grid, SAME_HEIGHT, floorOf} from "./Surfaces"
 import * as Shapes from "./Shapes"
 
@@ -34,16 +34,17 @@ const ITEM_MARGIN_X = 0.09
 const ITEM_MARGIN_Y = 0.04
 /** Twice the size the line was first drawn at. */
 const LINE_SIZE = 106
-/** The age control and its line: placed this far ahead and below eye level. */
+/** The age control and its line look the size they would at this distance, wherever the item is. */
 const PANEL_AHEAD = 75
-const PANEL_DROP = 8
+/** Room left between the item's ring and the panel (cm). */
+const PANEL_GAP = 5
+/** The panel may sit this far either side of straight ahead (per cm of depth), so the longest line fits. */
+const PANEL_OFF_CENTRE = 0.012
 /** Panel extent round the slider (cm): the line above it, the age labels below. */
 const PANEL_TOP = 7.5
 const PANEL_BOTTOM = -5
 const PANEL_HALF_WIDTH = 23
-/** The same without the line. */
-const PANEL_SLIDER_TOP = 3
-const PANEL_SLIDER_HALF_WIDTH = 11
+const CONTROL_HALF_WIDTH = 9.5
 const LINE_Y = 5.2
 /** Stop positions along the slider, matching the knob's travel. */
 const STOP_X = 6
@@ -56,9 +57,14 @@ export const LINE_NO_ROUTE = "No route found in what you scanned"
 export const LINE_FROM_FLOOR = "Within reach from the floor."
 export const LINE_MOVE = "Move this away"
 export const LINE_MOVED = "Moved away"
+export const climbLine = (steps: number) => `Reachable by climbing: ${steps} step${steps === 1 ? "" : "s"}.`
 
 const TEAL = new vec4(0.45, 1.0, 0.9, 1)
 const PALE = new vec4(0.6, 0.75, 1.0, 1)
+const BRIGHT = new vec4(1, 0.95, 0.75, 1)
+const ARC_DOTS = 5
+/** Trips a dot makes along its arc each second. */
+const DOT_SPEED = 0.6
 
 /** looking = still finding the floor, ready = waiting for the first hide. */
 export type Phase = "looking" | "ready" | "hidden" | "relocating"
@@ -66,7 +72,9 @@ export type Phase = "looking" | "ready" | "hidden" | "relocating"
 export type SurfaceInfo = {id: number; h: number; moved: boolean; cells: {x: number; z: number}[]; foundAt: number}
 
 type Print = {obj: SceneObject; material: Material; step: Step}
-type Fading = {prints: Print[]; start: number}
+/** One level to the next: the arc with its moving dots, and the two hands on the edge. */
+type Climb = {obj: SceneObject; materials: Material[]; dots: SceneObject[]; path: (t: number) => vec3}
+type Fading = {prints: Print[]; climbs: Climb[]; start: number}
 type Glow = {obj: SceneObject; material: Material; start: number}
 type Outline = {
   obj: SceneObject
@@ -112,11 +120,16 @@ export class Tiptoe extends BaseScriptComponent {
   private nextAt = 0
   private prints: Print[] = []
   private fading: Fading[] = []
+  private climbs: Climb[] = []
 
   private item: SceneObject
   private itemRing: SceneObject
   private itemCore: SceneObject
-  private panelBase = vec3.zero()
+  /** Where the panel stands on the floor plane, which side of the item, and how much further. */
+  private panelAt = vec3.zero()
+  private panelSide = 1
+  private panelExtra = 0
+  private panelY = 0
   private stops: {material: Material; label: Text}[] = []
   private hand: SceneObject
   private line: Text
@@ -167,6 +180,12 @@ export class Tiptoe extends BaseScriptComponent {
   }
   printPositions(): vec3[] {
     return this.prints.map((p) => p.obj.getTransform().getWorldPosition())
+  }
+  get arcCount(): number {
+    return this.climbs.length
+  }
+  get climbHandCount(): number {
+    return this.climbs.reduce((n, c) => n + c.obj.children.filter((o) => o.name === "ClimbHand").length, 0)
   }
   get handprintVisible(): boolean {
     return this.hand.enabled
@@ -302,6 +321,8 @@ export class Tiptoe extends BaseScriptComponent {
 
   private buildLine(): void {
     this.line = Shapes.label(this.getSceneObject(), "MessageLine", LINE_LOOK, LINE_SIZE, vec3.zero())
+    // Over the hands and arcs, so it stays readable from any side.
+    this.line.renderOrder = 50
   }
 
   private buildArrow(): void {
@@ -600,63 +621,100 @@ export class Tiptoe extends BaseScriptComponent {
     this.itemCore.enabled = !this.hand.enabled
   }
 
-  /** Ahead and a little below eye level, then it stays put unless it would cover the item. */
+  /**
+   * The line and age control stand by the item, above or below it, and afterwards only move up or
+   * down. Side to side they are set once, near enough to straight ahead for the line to fit.
+   */
   private placeSlider(): void {
     const camera = this.camera.getSceneObject().getTransform()
     const eye = camera.getWorldPosition()
     const back = camera.getWorldRotation().multiplyVec3(vec3.forward())
-    const flat = new vec3(-back.x, 0, -back.z).normalize()
-    this.panelBase = eye.add(flat.uniformScale(PANEL_AHEAD)).add(new vec3(0, -PANEL_DROP, 0))
+    const ahead = new vec3(-back.x, 0, -back.z).normalize()
+    const right = ahead.cross(vec3.up())
+    const toItem = this.itemSpot!.sub(eye)
+    const depth = Math.max(toItem.dot(ahead), PANEL_AHEAD)
+    const off = toItem.dot(right)
+    const limit = PANEL_OFF_CENTRE * depth
+    this.panelAt = this.itemSpot!.add(right.uniformScale(MathUtils.clamp(off, -limit, limit) - off))
     this.sliderHost.enabled = true
+    this.choosePanel(true)
+    this.panelY = this.panelHeight(this.panelSide, this.panelExtra)
     this.layoutPanel()
   }
 
+  private panelScale(): number {
+    return Math.max(1, this.eye().distance(this.panelAt) / PANEL_AHEAD)
+  }
+
+  /** The height of the panel's middle that clears the item, on one side of it. */
+  private panelHeight(side: number, extra: number): number {
+    const scale = this.panelScale()
+    const item = this.item.getTransform().getWorldPosition()
+    const toEye = this.eye().sub(item)
+    // Seen from above or below, a height apart looks smaller than it is.
+    const level = Math.max(0.5, Math.hypot(toEye.x, toEye.z) / (toEye.length || 1))
+    const reach = side > 0 ? -PANEL_BOTTOM : PANEL_TOP
+    return item.y + (side * (ITEM_RADIUS + PANEL_GAP + (reach + extra) * scale)) / level
+  }
+
   /**
-   * Keeps the line and age control clear of the item from wherever the user stands, by sliding
-   * them up or down from where they were put. Of the heights that leave the item free and stay
-   * between eye level and the lap, takes the one that covers the fewest footprints.
+   * Picks the side of the item and the distance that keep the panel on the display and off the
+   * footprints, hands and arcs. Keeps the present choice unless another is clearly better.
    */
-  private layoutPanel(): void {
+  private choosePanel(fresh: boolean = false): void {
     const eye = this.eye()
-    const base = this.panelBase
-    const reach = Math.hypot(base.x - eye.x, base.z - eye.z)
-    const lined = this.line.getSceneObject().enabled
-    const top = lined ? PANEL_TOP : PANEL_SLIDER_TOP
-    const half = lined ? PANEL_HALF_WIDTH : PANEL_SLIDER_HALF_WIDTH
-    const item = this.item.enabled ? this.item.getTransform().getWorldPosition() : null
-    const prints = this.steps.map((step) => this.pointFor(step))
-    let best = base
-    let bestCost = Infinity
-    for (let i = 0; i <= 80; i++) {
-      // 0, 1 up, 1 down, 2 up ... 40 cm each way.
-      const dy = (i % 2 ? 1 : -1) * Math.ceil(i / 2)
-      const at = base.add(new vec3(0, dy, 0))
+    const scale = this.panelScale()
+    const floorY = this.floorY === null ? 0 : this.floorY
+    const marks: {at: vec3; radius: number}[] = []
+    this.steps.forEach((step, i) => {
+      marks.push({at: this.pointFor(step), radius: 8})
+      const before = this.steps[i - 1]
+      if (!before || !step.on || before.on === step.on) return
+      const path = this.arcPath(this.pointFor(before), this.pointFor(step))
+      for (let k = 1; k < 8; k++) marks.push({at: path(k / 8), radius: 4})
+      marks.push({at: new vec3(step.x, floorY + step.h, step.z), radius: 14})
+    })
+    const cost = (side: number, extra: number) => {
+      const at = new vec3(this.panelAt.x, this.panelHeight(side, extra), this.panelAt.z)
       const out = eye.sub(at).normalize()
       const right = vec3.up().cross(out).normalize()
       const up = out.cross(right)
-      // Does the line of sight to the point cross the panel, or pass within r of it?
-      const covers = (point: vec3, radius: number) => {
-        const ray = point.sub(eye)
-        const t = at.sub(eye).dot(out) / ray.dot(out)
-        if (!(t > 0)) return false
-        const hit = eye.add(ray.uniformScale(t)).sub(at)
-        const r = radius * t
-        return Math.abs(hit.dot(right)) < half + r && hit.dot(up) > PANEL_BOTTOM - r && hit.dot(up) < top + r
+      let total = extra * 0.05 + (side < 0 ? 0.2 : 0)
+      for (const edge of [PANEL_TOP, PANEL_BOTTOM]) {
+        if (!this.inView(at.add(up.uniformScale(edge * scale)), 0.02)) total += 100
       }
-      const high = at.y + PANEL_TOP - eye.y > 0.035 * reach
-      const low = at.y + PANEL_BOTTOM - eye.y < -0.75 * reach
-      let cost = Math.abs(dy) * 0.02 + (high || low ? 100 : 0)
-      if (item && covers(item, ITEM_RADIUS + 2)) cost += 1000
-      if (this.arrow.enabled && covers(this.arrow.getTransform().getWorldPosition(), 4)) cost += 500
-      for (const print of prints) if (covers(print, 8)) cost += 1
-      if (cost < bestCost) {
-        bestCost = cost
-        best = at
+      for (const mark of marks) {
+        const ray = mark.at.sub(eye)
+        const t = at.sub(eye).dot(out) / ray.dot(out)
+        if (!(t > 0)) continue
+        const hit = eye.add(ray.uniformScale(t)).sub(at)
+        const r = mark.radius * t
+        const x = hit.dot(right)
+        const y = hit.dot(up)
+        if (Math.abs(x) < PANEL_HALF_WIDTH * scale + r && y > PANEL_BOTTOM * scale - r && y < PANEL_TOP * scale + r) total += 1
+      }
+      return total
+    }
+    let best = {side: this.panelSide, extra: this.panelExtra, cost: fresh ? Infinity : cost(this.panelSide, this.panelExtra) - 0.5}
+    for (const side of [1, -1]) {
+      for (let extra = 0; extra <= 16; extra += 2) {
+        const c = cost(side, extra)
+        if (c < best.cost) best = {side, extra, cost: c}
       }
     }
+    this.panelSide = best.side
+    this.panelExtra = best.extra
+  }
+
+  /** Every frame: ease up or down to the chosen height and face the viewer. Never moves sideways. */
+  private layoutPanel(): void {
+    const target = this.panelHeight(this.panelSide, this.panelExtra)
+    this.panelY += (target - this.panelY) * Math.min(1, getDeltaTime() * 8)
+    const at = new vec3(this.panelAt.x, this.panelY, this.panelAt.z)
     const t = this.sliderHost.getTransform()
-    t.setWorldPosition(best)
-    t.setWorldRotation(quat.lookAt(eye.sub(best).normalize(), vec3.up()))
+    t.setWorldPosition(at)
+    t.setWorldRotation(quat.lookAt(this.eye().sub(at).normalize(), vec3.up()))
+    t.setWorldScale(vec3.one().uniformScale(this.panelScale()))
   }
 
   private commitAge(): void {
@@ -739,6 +797,7 @@ export class Tiptoe extends BaseScriptComponent {
     this.nextAt = getTime() + delay
     if (this.route.kind === "none") this.say(LINE_NO_ROUTE)
     else this.say("")
+    if (this.route.kind === "none") this.choosePanel()
     console.log(`[Tiptoe] item ${item.h.toFixed(0)} cm up, ${this.age} months: ${this.route.kind} ${this.route.ids.join(">")}`)
   }
 
@@ -828,11 +887,12 @@ export class Tiptoe extends BaseScriptComponent {
         this.replan(START_AFTER_CHANGE)
         return null
       }
+      this.choosePanel()
     }
     if (this.nextStep >= this.steps.length) {
       this.walking = false
       this.hand.enabled = true
-      if (this.route.kind === "floor") this.say(LINE_FROM_FLOOR)
+      this.say(this.route.kind === "floor" ? LINE_FROM_FLOOR : climbLine(this.route.ids.length))
       return null
     }
     const point = this.pointFor(this.steps[this.nextStep])
@@ -852,8 +912,10 @@ export class Tiptoe extends BaseScriptComponent {
     const position = this.pointFor(step)
     obj.getTransform().setWorldPosition(position)
     obj.getTransform().setWorldRotation(quat.angleAxis(Math.atan2(-step.headingX, -step.headingZ), vec3.up()))
+    const before = this.prints[this.prints.length - 1]
     this.prints.push({obj, material, step})
     this.tap(position)
+    if (before && step.on && before.step.on !== step.on) this.addClimb(before.step, step)
 
     // Steps on furniture can be pinched; the surface holding the item can't be moved away.
     const holder = this.holder()
@@ -862,6 +924,80 @@ export class Tiptoe extends BaseScriptComponent {
     interactable.onTriggerEnd.add(() => this.showMoveButton(step, position))
     interactable.onHoverEnter.add(() => obj.getTransform().setLocalScale(vec3.one().uniformScale(1.35)))
     interactable.onHoverExit.add(() => obj.getTransform().setLocalScale(vec3.one()))
+  }
+
+  // ---------------------------------------------------------------- climbs
+
+  /** A curve rising over the straight line, so that it clears the edge. */
+  private arcPath(a: vec3, b: vec3): (t: number) => vec3 {
+    const lift = 20 + Math.abs(b.y - a.y) * 0.4
+    return (t: number) => vec3.lerp(a, b, t).add(new vec3(0, 4 * lift * t * (1 - t), 0))
+  }
+
+  /** The arc from one level to the next, its moving dots, and both hands on the edge being climbed. */
+  private addClimb(from: Step, to: Step): void {
+    const surface = this.tops().find((t) => t.id === to.on)
+    const path = this.arcPath(this.pointFor(from), this.pointFor(to))
+    const obj = Shapes.child(this.getSceneObject(), "Climb" + this.climbs.length)
+    const solid = (color: vec4) => {
+      const material = Shapes.flatMaterial(this.flat, color)
+      material.mainPass.depthTest = false
+      return material
+    }
+    const line = solid(this.tint(TEAL, 1))
+    const dot = solid(this.tint(BRIGHT, 1))
+    const hand = solid(this.tint(BRIGHT, 1))
+
+    const eye = this.eye()
+    const strip: Shapes.Poly[] = []
+    const edge = (t: number, side: number) => {
+      const p = path(t)
+      const along = path(Math.min(1, t + 0.01)).sub(path(Math.max(0, t - 0.01)))
+      return p.add(along.cross(eye.sub(p)).normalize().uniformScale(side * 0.9))
+    }
+    for (let i = 0; i < 24; i++) {
+      const a = i / 24
+      const b = (i + 1) / 24
+      strip.push({points: [edge(a, -1), edge(b, -1), edge(b, 1), edge(a, 1)]})
+    }
+    Shapes.addVisual(Shapes.child(obj, "Arc"), Shapes.polyMesh(strip), line, 30)
+
+    const mesh = Shapes.polyMesh([Shapes.ellipse(0, 0, 2.6, 2.6, false)])
+    const dots: SceneObject[] = []
+    for (let i = 0; i < ARC_DOTS; i++) {
+      const d = Shapes.child(obj, "ArcDot")
+      Shapes.addVisual(d, mesh, dot, 31)
+      dots.push(d)
+    }
+
+    if (surface) {
+      const grip = climbEdge(surface, {x: from.x, z: from.z})
+      const yaw = quat.angleAxis(Math.atan2(-grip.headingX, -grip.headingZ), vec3.up())
+      // -1 is the left hand, 1 the right, either side of the feet.
+      for (const side of [-1, 1]) {
+        const flat = Shapes.handPolys().map((p) => ({points: p.points.map((v) => new vec3(v.x * side * 1.9, 0, -v.y * 1.9))}))
+        const h = Shapes.child(obj, "ClimbHand")
+        Shapes.addVisual(h, Shapes.polyMesh(flat), hand, 32)
+        const offset = side * 15
+        h.getTransform().setWorldPosition(
+          new vec3(grip.x - grip.headingZ * offset, this.floorY! + to.h + 1.2, grip.z + grip.headingX * offset)
+        )
+        h.getTransform().setWorldRotation(yaw)
+      }
+    }
+    this.climbs.push({obj, materials: [line, dot, hand], dots, path})
+    this.updateClimbs(getTime())
+  }
+
+  private updateClimbs(now: number): void {
+    const eye = this.eye()
+    for (const climb of this.climbs) {
+      climb.dots.forEach((d, i) => {
+        const at = climb.path((now * DOT_SPEED + i / ARC_DOTS) % 1)
+        d.getTransform().setWorldPosition(at)
+        d.getTransform().setWorldRotation(quat.lookAt(eye.sub(at).normalize(), vec3.up()))
+      })
+    }
   }
 
   private showMoveButton(step: Step, above: vec3): void {
@@ -890,8 +1026,9 @@ export class Tiptoe extends BaseScriptComponent {
         if (child.name === "StepTarget") child.enabled = false
       }
     }
-    this.fading.push({prints: this.prints, start: getTime()})
+    this.fading.push({prints: this.prints, climbs: this.climbs, start: getTime()})
     this.prints = []
+    this.climbs = []
   }
 
   private updateFading(now: number): void {
@@ -899,11 +1036,18 @@ export class Tiptoe extends BaseScriptComponent {
       const t = (now - f.start) / FADE
       if (t >= 1) {
         f.prints.forEach((p) => p.obj.destroy())
+        f.climbs.forEach((c) => c.obj.destroy())
         return false
       }
       f.prints.forEach((p) => {
         p.material.mainPass.baseColor = this.tint(TEAL, 0.95 * (1 - t))
       })
+      for (const c of f.climbs) {
+        for (const m of c.materials) {
+          const color = m.mainPass.baseColor
+          m.mainPass.baseColor = new vec4(color.r, color.g, color.b, Math.min(color.a, 1 - t))
+        }
+      }
       return true
     })
   }
@@ -917,6 +1061,24 @@ export class Tiptoe extends BaseScriptComponent {
     return screen.x > margin && screen.x < 1 - margin && screen.y > marginY && screen.y < 1 - marginY
   }
 
+  /**
+   * Where the arrow goes instead when its place is on the age control or its line: beside the
+   * control, on the side the target is. In camera space, 75 cm ahead.
+   */
+  private clearOfPanel(edge: vec3): vec2 | null {
+    if (!this.sliderHost.enabled) return null
+    const camera = this.camera.getSceneObject().getTransform().getInvertedWorldTransform()
+    const panel = camera.multiplyPoint(this.sliderHost.getTransform().getWorldPosition())
+    if (panel.z >= 0) return null
+    const x = (panel.x * 75) / -panel.z
+    const y = (panel.y * 75) / -panel.z
+    const k = (this.panelScale() * 75) / -panel.z
+    const on =
+      Math.abs(edge.x - x) < PANEL_HALF_WIDTH * k + 2 && edge.y > y + (PANEL_BOTTOM - 2) * k && edge.y < y + (PANEL_TOP + 2) * k
+    if (!on) return null
+    return new vec2(x + (edge.x < x ? -1 : 1) * (CONTROL_HALF_WIDTH * k + 4), y - k)
+  }
+
   /** Arrow at the edge of view towards the point, with one tap from that direction. */
   private pointAt(point: vec3 | null, target: string): void {
     if (!point) {
@@ -926,8 +1088,14 @@ export class Tiptoe extends BaseScriptComponent {
     }
     const cameraTransform = this.camera.getSceneObject().getTransform()
     const local = cameraTransform.getInvertedWorldTransform().multiplyPoint(point)
-    const angle = Math.atan2(local.y, local.x)
+    let angle = Math.atan2(local.y, local.x)
     const edge = new vec3(Math.cos(angle) * 17, Math.sin(angle) * 17, -75)
+    const aside = local.z < 0 ? this.clearOfPanel(edge) : null
+    if (aside) {
+      edge.x = aside.x
+      edge.y = aside.y
+      angle = Math.atan2((local.y * 75) / -local.z - edge.y, (local.x * 75) / -local.z - edge.x)
+    }
     const t = this.arrow.getTransform()
     t.setWorldPosition(cameraTransform.getWorldTransform().multiplyPoint(edge))
     t.setWorldRotation(cameraTransform.getWorldRotation().multiply(quat.angleAxis(angle, vec3.forward())))
@@ -970,6 +1138,7 @@ export class Tiptoe extends BaseScriptComponent {
 
     this.updateGlows(now)
     this.updateFading(now)
+    this.updateClimbs(now)
     this.placeLine()
   }
 
@@ -992,10 +1161,12 @@ export class Tiptoe extends BaseScriptComponent {
       const panel = this.sliderHost.getTransform()
       line.setWorldPosition(panel.getWorldTransform().multiplyPoint(new vec3(0, LINE_Y, 0)))
       line.setWorldRotation(panel.getWorldRotation())
+      line.setWorldScale(panel.getWorldScale())
     } else {
       const head = this.camera.getSceneObject().getTransform()
       line.setWorldPosition(head.getWorldTransform().multiplyPoint(new vec3(0, -12, -PANEL_AHEAD)))
       line.setWorldRotation(head.getWorldRotation())
+      line.setWorldScale(vec3.one())
     }
   }
 
