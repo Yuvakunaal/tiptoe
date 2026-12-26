@@ -7,7 +7,9 @@ import * as d from "./TiptoeDriver"
 export class EarlyPinchScenario extends Scenario {
   async run(): Promise<void> {
     const room = await d.room()
-    const released = await new d.Finger().pinchAt(d.world(room.climb))
+    const finger = new d.Finger()
+    await d.checkMode(finger)
+    const released = await finger.pinchAt(d.world(room.climb))
     await d.answerAndFirstPrint(released)
     expect(d.lens().routeKind, "first answer").toBe("climb")
     await d.walkDone()

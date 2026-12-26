@@ -5,7 +5,11 @@ import {EarlyPinchScenario} from "./EarlyPinchScenario"
 import {Shot18Scenario} from "./Shot18Scenario"
 import {Shot24Scenario} from "./Shot24Scenario"
 import {Shot36Scenario} from "./Shot36Scenario"
-import {ScanScenario} from "./ScanScenario"
+import {MapScenario} from "./MapScenario"
+import {MapShot18Scenario} from "./MapShot18Scenario"
+import {MapShot24Scenario} from "./MapShot24Scenario"
+import {MapShot36Scenario} from "./MapShot36Scenario"
+import {MapShotLabelsScenario} from "./MapShotLabelsScenario"
 import {ClimbScenario} from "./ClimbScenario"
 import {AgeScenario} from "./AgeScenario"
 import {MoveRestoreScenario} from "./MoveRestoreScenario"
@@ -22,7 +26,7 @@ export class LeafIndex extends BaseScriptComponent {
   @scenariosIndex
   static scenarios: ScenarioMetadata[] = [
     {id: "c0_basic_flow", typename: BasicFlowScenario.getTypeName()},
-    {id: "c1_scan", typename: ScanScenario.getTypeName()},
+    {id: "m1_map", typename: MapScenario.getTypeName()},
     {id: "c2_climb", typename: ClimbScenario.getTypeName()},
     {id: "c2_early_pinch", typename: EarlyPinchScenario.getTypeName()},
     {id: "c3_age", typename: AgeScenario.getTypeName()},
@@ -36,6 +40,10 @@ export class LeafIndex extends BaseScriptComponent {
     {id: "video_24", typename: Video24Scenario.getTypeName()},
     {id: "shot_move_button", typename: MoveButtonShotScenario.getTypeName()},
     {id: "shot_moved_away", typename: MovedShotScenario.getTypeName()},
+    {id: "map_shot_18", typename: MapShot18Scenario.getTypeName()},
+    {id: "map_shot_24", typename: MapShot24Scenario.getTypeName()},
+    {id: "map_shot_36", typename: MapShot36Scenario.getTypeName()},
+    {id: "map_shot_labels", typename: MapShotLabelsScenario.getTypeName()},
     {id: "video_spot", typename: VideoSpotScenario.getTypeName()},
   ]
 }

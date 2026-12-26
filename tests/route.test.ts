@@ -1,8 +1,8 @@
 // Run from the repo root: node --test tests/route.test.ts
 import {test} from "node:test"
 import assert from "node:assert/strict"
-import {findRoute, planSteps, nearest, walkEnd, climbEdge, outlineHolding} from "../Assets/Scripts/RouteLogic.ts"
-import type {Age, Item, Top} from "../Assets/Scripts/RouteLogic.ts"
+import {findRoute, planSteps, nearest, walkEnd, climbEdge, outlineHolding, climbMap, climbSteps} from "../Assets/Scripts/RouteLogic.ts"
+import type {Age, Item, Reached, Top} from "../Assets/Scripts/RouteLogic.ts"
 import {Grid, floorOf} from "../Assets/Scripts/Surfaces.ts"
 
 /** A flat rectangle of 10 cm squares, from its corner. */
@@ -226,4 +226,64 @@ test("a child can't reach through the surface holding the item, gaps and all", (
 test("the climbing hand goes on the edge facing the child", () => {
   const at = climbEdge(SEAT, {x: 40, z: 25})
   assert.deepEqual([at.x, at.z, at.headingX, at.headingZ], [105, 25, 1, 0])
+})
+
+// ---------------------------------------------------------------- climb map
+
+const levels = (room: Top[], age: Age = 18, current: Reached[] = []) =>
+  climbMap(room, age, START, current).map((r) => [r.id, r.level, r.from])
+
+test("map: levels count the climbs from the floor", () => {
+  assert.deepEqual(levels(ROOM), [[1, 1, 0], [2, 2, 1]])
+})
+
+test("map: unreached surfaces are left out", () => {
+  const shelf = top(3, 160, 160, 0, 80, 60)
+  const far = top(4, 85, 600, 0, 40, 40)
+  assert.deepEqual(levels([SEAT, TABLE, shelf, far]).map((r) => r[0]), [1, 2])
+})
+
+test("map: a surface at the same or a lower height is a further level", () => {
+  const beside = top(3, 85, 250, 0, 40, 40)
+  const lower = top(4, 50, 300, 0, 40, 40)
+  assert.deepEqual(levels([SEAT, TABLE, beside, lower]), [[1, 1, 0], [2, 2, 1], [3, 3, 2], [4, 4, 3]])
+})
+
+test("map: a 48 cm step is on the map at 24 months and not at 18", () => {
+  const room = [top(1, 48, 100, 0, 40, 40)]
+  assert.deepEqual(levels(room, 18), [])
+  assert.deepEqual(levels(room, 24), [[1, 1, 0]])
+})
+
+test("map: moving a surface takes away everything that depended on it", () => {
+  assert.deepEqual(levels([{...SEAT, moved: true}, TABLE]), [])
+})
+
+test("map: what depended on a moved surface takes another way if there is one", () => {
+  const stool = top(3, 40, 250, 0, 40, 40)
+  assert.deepEqual(levels([SEAT, TABLE, stool]), [[1, 1, 0], [3, 1, 0], [2, 2, 1]])
+  assert.deepEqual(levels([{...SEAT, moved: true}, TABLE, stool]), [[3, 1, 0], [2, 2, 3]])
+})
+
+test("map: a surface keeps the way up it had while that works", () => {
+  const stool = top(3, 40, 250, 0, 40, 40)
+  const had = [{id: 2, level: 2, from: 3}]
+  assert.deepEqual(levels([SEAT, TABLE, stool], 18, had)[2], [2, 2, 3])
+})
+
+test("map: a climb from the floor walks up to the edge and onto the surface", () => {
+  const steps = climbSteps(SEAT, null, START)
+  const floor = steps.filter((s) => s.on === 0)
+  const on = steps.filter((s) => s.on === 1)
+  assert.ok(floor.length >= 3 && on.length >= 2)
+  assert.equal(floor.length + on.length, steps.length)
+  assert.ok(floor.every((s) => nearest(SEAT, s).distance > 0), "floor prints are outside the surface")
+  assert.ok(on.every((s) => nearest(SEAT, s).distance === 0 && s.h === 45))
+})
+
+test("map: a climb between surfaces starts on the lower one", () => {
+  const steps = climbSteps(TABLE, SEAT, START)
+  assert.deepEqual([...new Set(steps.map((s) => s.on))], [1, 2])
+  assert.ok(steps.filter((s) => s.on === 1).every((s) => nearest(SEAT, s).distance === 0))
+  assert.ok(steps.filter((s) => s.on === 2).every((s) => nearest(TABLE, s).distance === 0))
 })

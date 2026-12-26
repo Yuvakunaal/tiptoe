@@ -284,6 +284,28 @@ export function inward(s: Top, p: Pt): Pt {
   return {x: p.x + (x - p.x) * t, z: p.z + (z - p.z) * t}
 }
 
+/** Adds the footprints from a to b. With no length, they face `towards`. */
+function leg(steps: Step[], a: Pt, b: Pt, h: number, on: number, surface: Top | null, towards: Pt): void {
+  const dx = b.x - a.x
+  const dz = b.z - a.z
+  const len = Math.hypot(dx, dz)
+  const away = Math.hypot(towards.x - a.x, towards.z - a.z) || 1
+  const headingX = len > 0.01 ? dx / len : (towards.x - a.x) / away
+  const headingZ = len > 0.01 ? dz / len : (towards.z - a.z) / away
+  const count = Math.max(2, Math.round(len / STRIDE) + 1)
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1)
+    let p = {x: a.x + dx * t, z: a.z + dz * t}
+    // Keep every print on a square that was really seen.
+    if (surface) {
+      const n = nearest(surface, p)
+      if (n.distance > 0) p = n.cell
+      p = inward(surface, p)
+    }
+    steps.push({x: p.x, z: p.z, h, headingX, headingZ, side: steps.length % 2 === 0 ? -1 : 1, on})
+  }
+}
+
 /** Footprint positions along the floor and across each surface of the route. */
 export function planSteps(
   route: Route,
@@ -294,26 +316,7 @@ export function planSteps(
   from: Pt = start
 ): Step[] {
   const steps: Step[] = []
-  const addLeg = (a: Pt, b: Pt, h: number, on: number, surface: Top | null) => {
-    const dx = b.x - a.x
-    const dz = b.z - a.z
-    const len = Math.hypot(dx, dz)
-    const toItem = Math.hypot(item.x - a.x, item.z - a.z) || 1
-    const headingX = len > 0.01 ? dx / len : (item.x - a.x) / toItem
-    const headingZ = len > 0.01 ? dz / len : (item.z - a.z) / toItem
-    const count = Math.max(2, Math.round(len / STRIDE) + 1)
-    for (let i = 0; i < count; i++) {
-      const t = i / (count - 1)
-      let p = {x: a.x + dx * t, z: a.z + dz * t}
-      // Keep every print on a square that was really seen.
-      if (surface) {
-        const n = nearest(surface, p)
-        if (n.distance > 0) p = n.cell
-        p = inward(surface, p)
-      }
-      steps.push({x: p.x, z: p.z, h, headingX, headingZ, side: steps.length % 2 === 0 ? -1 : 1, on})
-    }
-  }
+  const addLeg = (a: Pt, b: Pt, h: number, on: number, surface: Top | null) => leg(steps, a, b, h, on, surface, item)
 
   if (route.kind === "floor") {
     const spot = walkEnd(surfaces, item, start, obstacles, from)
@@ -338,5 +341,90 @@ export function planSteps(
     addLeg(entry, exit, s.h, s.id, s)
     prev = exit
   }
+  return steps
+}
+
+// ---------------------------------------------------------------- climb map
+
+/** A surface a child can get onto: how many climbs up, and where the last climb starts (0 = floor). */
+export type Reached = {id: number; level: number; from: number}
+
+/**
+ * Every surface that can be climbed to from the floor, level by level. A surface keeps the way up
+ * it already had (`current`) while that still works; otherwise the shortest way wins.
+ */
+export function climbMap(surfaces: Top[], age: Age, start: Pt, current: Reached[] = []): Reached[] {
+  const tops = climbable(surfaces)
+  type Path = {top: Top | null; at: Pt; length: number}
+  let frontier: Path[] = [{top: null, at: start, length: 0}]
+  const done = new Set<number>()
+  const map: Reached[] = []
+  for (let level = 1; frontier.length; level++) {
+    const next: Path[] = []
+    for (const s of tops) {
+      if (done.has(s.id)) continue
+      const had = current.find((r) => r.id === s.id)
+      let best: Path | null = null
+      let from = 0
+      for (const path of frontier) {
+        if (!canClimb(path.top, s, age)) continue
+        const at = nearest(s, path.at).cell
+        const length = path.length + Math.hypot(at.x - path.at.x, at.z - path.at.z)
+        const id = path.top ? path.top.id : 0
+        const kept = had !== undefined && had.from === id
+        if (kept || !best || length < best.length) {
+          best = {top: s, at, length}
+          from = id
+        }
+        if (kept) break
+      }
+      if (!best) continue
+      next.push(best)
+      map.push({id: s.id, level, from})
+    }
+    next.forEach((p) => done.add(p.top!.id))
+    frontier = next
+  }
+  return map
+}
+
+/** The square nearest the middle of a surface, a little in from the edge. */
+export function middleOf(s: Top): Pt {
+  const x = s.cells.reduce((n, c) => n + c.x, 0) / s.cells.length
+  const z = s.cells.reduce((n, c) => n + c.z, 0) / s.cells.length
+  return nearest(s, {x, z}).cell
+}
+
+/** How much floor is walked before a first climb, how far short of the edge, and on each surface. */
+const APPROACH = 55
+const SHORT = 12
+const ONTO = 16
+
+/**
+ * The footprints of one climb: a few on the level it starts from, up to the edge, then a couple on
+ * the surface climbed onto. from = null is the floor, walked from the side the user is on.
+ */
+export function climbSteps(to: Top, from: Top | null, start: Pt): Step[] {
+  const behind = from ? middleOf(from) : start
+  const edge = nearest(to, behind).cell
+  const exit = from ? nearest(from, edge).cell : edge
+  let dx = exit.x - behind.x
+  let dz = exit.z - behind.z
+  // The two surfaces can touch at the middle: then walk towards the new one's middle.
+  if (Math.hypot(dx, dz) < 1) {
+    dx = middleOf(to).x - behind.x
+    dz = middleOf(to).z - behind.z
+  }
+  const length = Math.hypot(dx, dz) || 1
+  const ux = dx / length
+  const uz = dz / length
+  const back = (d: number): Pt => ({x: exit.x - ux * d, z: exit.z - uz * d})
+  const steps: Step[] = []
+  const middle = middleOf(to)
+  if (from) leg(steps, back(Math.min(ONTO, length)), exit, from.h, from.id, from, edge)
+  else leg(steps, back(APPROACH), back(SHORT), 0, 0, null, edge)
+  const reach = Math.hypot(middle.x - edge.x, middle.z - edge.z) || 1
+  const t = Math.min(ONTO, reach) / reach
+  leg(steps, edge, {x: edge.x + (middle.x - edge.x) * t, z: edge.z + (middle.z - edge.z) * t}, to.h, to.id, to, middle)
   return steps
 }

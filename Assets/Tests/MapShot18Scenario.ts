@@ -1,0 +1,9 @@
+import {Scenario} from "Leaf.lspkg/Scenarios/scenario/Scenario"
+import {mapShot} from "./MapShot"
+
+@component
+export class MapShot18Scenario extends Scenario {
+  run(): Promise<void> {
+    return mapShot(18)
+  }
+}

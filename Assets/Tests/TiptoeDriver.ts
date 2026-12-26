@@ -154,9 +154,17 @@ export async function walkDone(timeoutMs: number = 25000): Promise<void> {
   await waitUntil(() => !lens().isWalking, timeoutMs, () => "route to finish walking")
 }
 
+/** From the climb map, press "Check an item". */
+export async function checkMode(finger: Finger): Promise<void> {
+  if (lens().phase !== "map") return
+  await finger.trigger(await control("CheckButton"))
+  await waitUntil(() => lens().phase === "ready", 2000, () => "check an item")
+}
+
 /** Wait for the scan to settle, then hide on a spot and check the item is there. */
 export async function hideAt(finger: Finger, spot: Spot): Promise<number> {
   await sleep(2000)
+  await checkMode(finger)
   const released = await finger.pinchAt(world(spot))
   await waitUntil(() => lens().phase === "hidden", 2000, () => "item hidden")
   const off = lens().itemPosition!.distance(world(spot))
