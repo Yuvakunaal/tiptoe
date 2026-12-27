@@ -1,7 +1,6 @@
-// Draws the climb map: for every surface a child can get onto, the footprints and arc up to it,
-// a tint by level, and a dotted line to a handprint where the child's hands would reach.
-import {Age, RULES, Reached, Step, Top, climbSteps, inward, middleOf} from "./RouteLogic"
-import {CELL} from "./Surfaces"
+// Draws the climb map: a tree of footprints along the floor from one spot, then for every surface a
+// child can get onto, an arc and hands up to it and an outline tinted by level.
+import {Age, RULES, Reached, Step, Top, climbSteps, floorTree, inward, middleOf, smoothOutline} from "./RouteLogic"
 import * as Draw from "./Draw"
 import * as Shapes from "./Shapes"
 
@@ -14,19 +13,23 @@ const LEVEL_GAP = 0.7
 /** The top level goes on animating this long. */
 const LAST_ANIMATES = 2.5
 const PRINT_GAP = 0.06
-/** The arc, then the tint, line, handprint and label. */
+/** The arc, then the tint. */
 const ARC_AFTER = 0.2
 const DONE_AFTER = 0.4
-/** A reached surface is left as drawn until the scan has lost it for this long, so it cannot flicker. */
-const KEEP_MISSING = 3
 const FADE = 0.4
-/** The label stands this far above its surface (cm). */
-const LABEL_ABOVE = 10
+/** The label stands this far above its surface (cm): clear of the arcs, which rise 12. */
+const LABEL_ABOVE = 22
 /** Another surface takes the label once it is this much nearer the middle of the view (degrees). */
 const LABEL_HOLD = 4
 /** No label when even the nearest surface is this far from the middle of the view (degrees). */
 const LABEL_VIEW = 22
-const LABEL_SIZE = 80
+const LABEL_SIZE = 160
+/** Half the label's width and height at the scale of 1 it has up to 130 cm away. */
+const LABEL_HALF_WIDTH = 22
+const LABEL_HALF_HEIGHT = 3.5
+/** A footprint this close to one already on the same surface is not drawn again (cm). */
+const APART = 11
+const RIM = 2.4
 
 type Print = {obj: SceneObject; step: Step}
 
@@ -41,19 +44,18 @@ export type Node = {
   climb: Draw.Climb
   tint: SceneObject
   tintKey: string
-  reach: SceneObject
   /** How far up the child's hands reach from this surface, at the age drawn. */
   height: number
   label: Text
-  /** The reach line's foot, and the handprint at its top. */
+  /** The middle of the surface: what the label stands over. */
   foot: vec3
-  top: vec3
   printMaterial: Material
   tintMaterial: Material
-  reachMaterial: Material
+  rimMaterial: Material
   dimmed: boolean
-  missingSince: number
 }
+
+type TreePrint = {obj: SceneObject; from: number; walked: number}
 
 export class MapView {
   private nodes = new Map<number, Node>()
@@ -61,6 +63,9 @@ export class MapView {
   readonly root: SceneObject
   private meshes: {[side: number]: RenderMesh} = {}
   private labelled: Node | null = null
+  private trunkRoot: SceneObject
+  private trunk = new Map<string, TreePrint>()
+  private trunkMaterial: Material
 
   constructor(
     parent: SceneObject,
@@ -69,6 +74,15 @@ export class MapView {
     private onTap: (at: vec3) => void
   ) {
     this.root = Shapes.child(parent, "ClimbMap")
+    this.trunkRoot = Shapes.child(this.root, "Trunk")
+    this.trunkMaterial = Shapes.flatMaterial(this.flat, Draw.tint(Draw.TEAL, 0.8))
+  }
+
+  /** The floor footprints: one tree from one spot. */
+  trunkPrints(): SceneObject[] {
+    const all: SceneObject[] = []
+    this.trunk.forEach((p) => all.push(p.obj))
+    return all
   }
 
   get size(): number {
@@ -87,6 +101,8 @@ export class MapView {
 
   clear(now: number): void {
     this.nodes.forEach((node) => this.remove(node, now))
+    this.trunk.forEach((p) => p.obj.destroy())
+    this.trunk.clear()
   }
 
   private remove(node: Node, now: number): void {
@@ -98,29 +114,17 @@ export class MapView {
     this.fading.push({node, start: now})
   }
 
-  /**
-   * Brings the drawing up to date. A node already drawn stays as it is unless its way up changed.
-   * `now`: true when the user changed something, so what is gone goes at once.
-   */
-  update(map: Reached[], tops: Top[], floorY: number, age: Age, start: {x: number; z: number}, eye: vec3, time: number, changed: boolean): void {
+  /** Brings the drawing up to date. A node already drawn stays as it is unless its way up changed. */
+  update(map: Reached[], tops: Top[], floorY: number, age: Age, start: {x: number; z: number}, time: number, eye: vec3): void {
     this.nodes.forEach((node) => {
       const r = map.find((m) => m.id === node.id)
-      if (r && r.level === node.level && r.from === node.from) {
-        node.missingSince = 0
-        return
-      }
-      // Lost, or its way up went through a surface the scan has lost for the moment.
-      const lost = !r || (node.from !== 0 && !tops.some((s) => s.id === node.from))
-      if (lost && !changed) {
-        if (!node.missingSince) node.missingSince = time
-        if (time - node.missingSince < KEEP_MISSING) return
-      }
-      this.remove(node, time)
+      if (!r || r.level !== node.level || r.from !== node.from) this.remove(node, time)
     })
+    const surfaceOf = (id: number) => tops.find((s) => s.id === id)!
     const highest = map.reduce((n, r) => Math.max(n, r.level), 0)
     // Lowest level first, so that each knows when the one below it starts.
     for (const r of map) {
-      const surface = tops.find((s) => s.id === r.id)!
+      const surface = surfaceOf(r.id)
       const old = this.nodes.get(r.id)
       if (old) {
         this.shapeTint(old, surface, floorY)
@@ -128,11 +132,68 @@ export class MapView {
       }
       const below = this.nodes.get(r.from)
       const at = Math.max(time, below ? below.start + LEVEL_GAP : time + (r.level - 1) * LEVEL_GAP)
-      const from = r.from ? tops.find((s) => s.id === r.from)! : null
+      const from = r.from ? surfaceOf(r.from) : null
       const node = this.build(r, surface, from, floorY, age, start, eye, at)
       node.animUntil = at + (r.level === highest ? LAST_ANIMATES : LEVEL_GAP)
       this.nodes.set(r.id, node)
     }
+    this.growTrunk(map, surfaceOf, floorY, start, time)
+  }
+
+  /** Redraws the floor tree where it changed. */
+  private growTrunk(map: Reached[], surfaceOf: (id: number) => Top, floorY: number, start: {x: number; z: number}, time: number): void {
+    const ends = map
+      .filter((r) => r.level === 1)
+      .map((r) => climbSteps(surfaceOf(r.id), null, start).filter((s) => s.on === 0).pop()!)
+    const wanted = new Set<string>()
+    for (const step of floorTree(start, ends)) {
+      const key = [step.x, step.z, step.headingX * 10, step.headingZ * 10].map((n) => Math.round(n / 3)).join()
+      wanted.add(key)
+      if (this.trunk.has(key)) continue
+      const obj = Shapes.child(this.trunkRoot, "TreePrint")
+      Shapes.addVisual(Shapes.child(obj, "Foot"), this.footprint(step.side), this.trunkMaterial, 7)
+      obj.getTransform().setWorldPosition(Draw.pointFor(step, floorY))
+      obj.getTransform().setWorldRotation(Draw.yawFor(step.headingX, step.headingZ))
+      obj.enabled = false
+      // Outwards from the root, all within a second.
+      this.trunk.set(key, {obj, from: time, walked: step.walked})
+    }
+    this.trunk.forEach((p, key) => {
+      if (wanted.has(key)) return
+      p.obj.destroy()
+      this.trunk.delete(key)
+    })
+  }
+
+  private footprint(side: number): RenderMesh {
+    return this.meshes[side] || (this.meshes[side] = Shapes.polyMesh(Shapes.footprintPolys(side)))
+  }
+
+  /** Everything the age control and heading must keep clear of: footprints, arcs and labels. */
+  marks(eye: vec3): {at: vec3; radius: number}[] {
+    const marks: {at: vec3; radius: number}[] = []
+    const print = (obj: SceneObject) => marks.push({at: obj.getTransform().getWorldPosition(), radius: 7})
+    this.trunk.forEach((p) => print(p.obj))
+    this.nodes.forEach((node) => {
+      node.prints.forEach((p) => print(p.obj))
+      for (let k = 0; k <= 24; k++) marks.push({at: node.climb.path(k / 24), radius: 2})
+      // Every place a label can be, so that looking around never puts one behind the control.
+      const at = this.labelSpot(node)
+      const scale = this.labelScale(eye, at)
+      const right = vec3.up().cross(eye.sub(at).normalize()).normalize()
+      for (let k = -2; k <= 2; k++) {
+        marks.push({at: at.add(right.uniformScale((k * LABEL_HALF_WIDTH * scale) / 2)), radius: LABEL_HALF_HEIGHT * scale})
+      }
+    })
+    return marks
+  }
+
+  private labelSpot(node: Node): vec3 {
+    return node.foot.add(new vec3(0, LABEL_ABOVE - 1, 0))
+  }
+
+  private labelScale(eye: vec3, at: vec3): number {
+    return Math.max(1, eye.distance(at) / 130)
   }
 
   private build(
@@ -147,51 +208,45 @@ export class MapView {
   ): Node {
     const color = LEVEL_COLORS[Math.min(r.level, LEVEL_COLORS.length) - 1]
     const root = Shapes.child(this.root, "Node" + r.id)
-    const solid = (c: vec4) => {
-      const material = Shapes.flatMaterial(this.flat, c)
-      material.mainPass.depthTest = false
-      return material
-    }
     const printMaterial = Shapes.flatMaterial(this.flat, Draw.tint(Draw.TEAL, 0.95))
-    const tintMaterial = Shapes.flatMaterial(this.flat, Draw.tint(color, 0.4))
-    const reachMaterial = solid(Draw.tint(color, 1))
+    const tintMaterial = Shapes.flatMaterial(this.flat, Draw.tint(color, 0.32))
+    const rimMaterial = Shapes.flatMaterial(this.flat, Draw.tint(color, 0.9))
 
     const steps = climbSteps(surface, from, start)
-    const prints = steps.map((step) => {
-      const obj = Shapes.child(root, "MapPrint")
-      const mesh = this.meshes[step.side] || (this.meshes[step.side] = Shapes.polyMesh(Shapes.footprintPolys(step.side)))
-      Shapes.addVisual(Shapes.child(obj, "Foot"), mesh, printMaterial, 7)
+    const first = steps.findIndex((s) => s.on === surface.id)
+    // Footprints already on the surface below are not drawn a second time.
+    const there: vec3[] = []
+    this.nodes.forEach((n) => (n.id === r.from || n.from === r.from) && n.prints.forEach((p) => p.step.on === r.from && there.push(p.obj.getTransform().getWorldPosition())))
+    // The floor is the tree's: only footprints on surfaces belong to a node.
+    const prints: Print[] = []
+    for (const step of steps) {
+      if (!step.on) continue
       const position = Draw.pointFor(step, floorY)
+      if (step.on === r.from && there.some((p) => p.distance(position) < APART)) continue
+      const obj = Shapes.child(root, "MapPrint")
+      Shapes.addVisual(Shapes.child(obj, "Foot"), this.footprint(step.side), printMaterial, 7)
       obj.getTransform().setWorldPosition(position)
       obj.getTransform().setWorldRotation(Draw.yawFor(step.headingX, step.headingZ))
       obj.enabled = false
-      if (step.on) this.onStep(obj, step, position)
-      return {obj, step}
-    })
+      this.onStep(obj, step, position)
+      prints.push({obj, step})
+    }
 
-    const first = steps.findIndex((s) => s.on === surface.id)
-    const climb = Draw.buildClimb(root, "MapClimb", this.flat, steps[first - 1], steps[first], surface, floorY, eye)
+    // A first climb starts where its branch of the tree ends.
+    const takeOff = from ? steps[first - 1] : {...steps[first - 1], side: 0}
+    const climb = Draw.buildClimb(root, "MapClimb", this.flat, takeOff, steps[first], surface, floorY, eye)
     climb.obj.enabled = false
     // Many edges are in view at once on the map: the hands are drawn smaller than in the check.
     climb.obj.children.forEach((c) => c.name === "ClimbHand" && c.getTransform().setLocalScale(vec3.one().uniformScale(0.7)))
 
     const tint = Shapes.child(root, "Tint")
     tint.createComponent("Component.RenderMeshVisual")
+    Shapes.child(tint, "Rim").createComponent("Component.RenderMeshVisual")
     tint.enabled = false
 
     const middle = inward(surface, middleOf(surface))
     const height = RULES[age].reach
     const foot = new vec3(middle.x, floorY + surface.h + 1, middle.z)
-    const top = foot.add(new vec3(0, height, 0))
-    const reach = Shapes.child(root, "Reach")
-    reach.getTransform().setWorldPosition(foot)
-    const dots: Shapes.Poly[] = []
-    for (let y = 3; y < height - 8; y += 5) dots.push(Shapes.ellipse(0, y, 0.7, 0.7, false))
-    Shapes.addVisual(Shapes.child(reach, "ReachLine"), Shapes.polyMesh(dots), reachMaterial, 33)
-    const hand = Shapes.child(reach, "ReachHand", new vec3(0, height - 2, 0))
-    hand.getTransform().setLocalScale(vec3.one().uniformScale(1.4))
-    Shapes.addVisual(hand, Shapes.polyMesh(Shapes.handPolys()), reachMaterial, 34)
-    reach.enabled = false
 
     const label = Shapes.label(root, "ReachLabel", reachLine(Math.round(surface.h + height)), LABEL_SIZE, vec3.zero())
     label.getSceneObject().enabled = false
@@ -207,16 +262,13 @@ export class MapView {
       climb,
       tint,
       tintKey: "",
-      reach,
       height,
       label,
       foot,
-      top,
       printMaterial,
       tintMaterial,
-      reachMaterial,
+      rimMaterial,
       dimmed: false,
-      missingSince: 0,
     }
     this.shapeTint(node, surface, floorY)
     return node
@@ -226,20 +278,18 @@ export class MapView {
     const key = surface.cells.length + ":" + Math.round(surface.h)
     if (key === node.tintKey) return
     node.tintKey = key
-    // The measured height settles as the scan fills in: the line, handprint and label follow it.
+    // The measured height settles as the scan fills in: the label follows it.
     node.foot.y = floorY + surface.h + 1
-    node.top = node.foot.add(new vec3(0, node.height, 0))
-    node.reach.getTransform().setWorldPosition(node.foot)
     node.label.text = reachLine(Math.round(surface.h + node.height))
-    const r = CELL / 2
-    const y = floorY + surface.h + 0.4
-    const quads = surface.cells.slice(0, 1500).map((c) => ({
-      points: [new vec3(c.x - r, y, c.z + r), new vec3(c.x + r, y, c.z + r), new vec3(c.x + r, y, c.z - r), new vec3(c.x - r, y, c.z - r)],
-    }))
-    const visual = node.tint.getComponent("Component.RenderMeshVisual") as RenderMeshVisual
-    visual.mesh = Shapes.polyMesh(quads)
-    visual.mainMaterial = node.tintMaterial
-    visual.renderOrder = 2
+    const outline = Shapes.outline(smoothOutline(surface.cells), floorY + surface.h + 0.4, RIM)
+    const show = (obj: SceneObject, polys: Shapes.Poly[], material: Material, order: number) => {
+      const visual = obj.getComponent("Component.RenderMeshVisual") as RenderMeshVisual
+      visual.mesh = Shapes.polyMesh(polys)
+      visual.mainMaterial = material
+      visual.renderOrder = order
+    }
+    show(node.tint, outline.fill, node.tintMaterial, 2)
+    show(node.tint.getChild(0), outline.rim, node.rimMaterial, 3)
   }
 
   tick(time: number, eye: vec3, forward: vec3): void {
@@ -254,13 +304,13 @@ export class MapView {
       if (age >= ARC_AFTER) node.climb.obj.enabled = true
       if (age < DONE_AFTER) continue
       node.tint.enabled = true
-      node.reach.enabled = true
-      // The line and handprint turn to face the user, staying upright.
-      const toEye = eye.sub(node.foot)
-      node.reach.getTransform().setWorldRotation(quat.angleAxis(Math.atan2(toEye.x, toEye.z), vec3.up()))
       if (time < node.animUntil) Draw.moveDots(node.climb, eye, time)
       else if (!node.dimmed) this.dim(node)
     }
+    // Outwards from the root, all within a second.
+    this.trunk.forEach((p) => {
+      if (!p.obj.enabled && time - p.from >= Math.min(0.8, p.walked / 600)) p.obj.enabled = true
+    })
     this.placeLabel(eye, forward)
     this.fade(time)
   }
@@ -270,9 +320,9 @@ export class MapView {
     const off = (n: Node) => Math.acos(MathUtils.clamp(n.foot.sub(eye).normalize().dot(forward), -1, 1)) * MathUtils.RadToDeg
     let best: Node | null = null
     for (const n of this.list()) {
-      if (n.reach.enabled && (!best || off(n) < off(best))) best = n
+      if (n.tint.enabled && (!best || off(n) < off(best))) best = n
     }
-    let current = this.labelled && this.nodes.get(this.labelled.id) === this.labelled && this.labelled.reach.enabled ? this.labelled : null
+    let current = this.labelled && this.nodes.get(this.labelled.id) === this.labelled && this.labelled.tint.enabled ? this.labelled : null
     // It stays while the user looks there.
     if (best && (!current || off(current) > off(best) + LABEL_HOLD)) current = best
     if (current && off(current) > LABEL_VIEW) current = null
@@ -280,10 +330,10 @@ export class MapView {
     this.labelled = current
     if (!current) return
     const obj = current.label.getSceneObject()
-    const at = current.foot.add(new vec3(0, LABEL_ABOVE - 1, 0))
+    const at = this.labelSpot(current)
     obj.getTransform().setWorldPosition(at)
     obj.getTransform().setWorldRotation(quat.lookAt(eye.sub(at).normalize(), vec3.up()))
-    obj.getTransform().setWorldScale(vec3.one().uniformScale(Math.max(1, eye.distance(at) / 130)))
+    obj.getTransform().setWorldScale(vec3.one().uniformScale(this.labelScale(eye, at)))
     obj.enabled = true
   }
 
@@ -292,8 +342,8 @@ export class MapView {
     node.dimmed = true
     node.climb.dots.forEach((d) => (d.enabled = false))
     node.printMaterial.mainPass.baseColor = Draw.tint(Draw.TEAL, 0.55)
-    node.tintMaterial.mainPass.baseColor = Draw.tint(node.tintMaterial.mainPass.baseColor, 0.22)
-    node.reachMaterial.mainPass.baseColor = Draw.tint(node.reachMaterial.mainPass.baseColor, 0.45)
+    node.tintMaterial.mainPass.baseColor = Draw.tint(node.tintMaterial.mainPass.baseColor, 0.24)
+    node.rimMaterial.mainPass.baseColor = Draw.tint(node.rimMaterial.mainPass.baseColor, 0.75)
     // Arc, dots, hands.
     const [arc, , hands] = node.climb.materials
     arc.mainPass.baseColor = Draw.tint(arc.mainPass.baseColor, 0.4)
@@ -307,7 +357,7 @@ export class MapView {
         node.root.destroy()
         return false
       }
-      for (const m of [node.printMaterial, node.tintMaterial, node.reachMaterial].concat(node.climb.materials)) {
+      for (const m of [node.printMaterial, node.tintMaterial, node.rimMaterial].concat(node.climb.materials)) {
         const c = m.mainPass.baseColor
         m.mainPass.baseColor = Draw.tint(c, Math.min(c.a, 1 - t))
       }

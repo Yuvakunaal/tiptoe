@@ -104,6 +104,22 @@ export function ringPolys(inner: number, outer: number): Poly[] {
   return polys
 }
 
+/** A flat shape at a height from a convex ring of floor points: its fill and a rim inside its edge. */
+export function outline(ring: {x: number; z: number}[], y: number, width: number): {fill: Poly[]; rim: Poly[]} {
+  const cx = ring.reduce((n, p) => n + p.x, 0) / ring.length
+  const cz = ring.reduce((n, p) => n + p.z, 0) / ring.length
+  const outer = ring.map((p) => new vec3(p.x, y, p.z))
+  const inner = ring.map((p) => {
+    const away = Math.hypot(p.x - cx, p.z - cz) || 1
+    return new vec3(p.x - ((p.x - cx) / away) * width, y + 0.1, p.z - ((p.z - cz) / away) * width)
+  })
+  const rim = outer.map((a, i) => {
+    const j = (i + 1) % outer.length
+    return {points: [a, outer[j], inner[j], inner[i]]}
+  })
+  return {fill: [{points: outer}], rim}
+}
+
 export function rect(w: number, h: number): Poly {
   return {
     points: [new vec3(-w / 2, -h / 2, 0), new vec3(w / 2, -h / 2, 0), new vec3(w / 2, h / 2, 0), new vec3(-w / 2, h / 2, 0)],

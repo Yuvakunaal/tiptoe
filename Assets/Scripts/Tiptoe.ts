@@ -7,10 +7,10 @@ import {InteractorInputType, InteractorTriggerType} from "InteractionKit.lspkg/C
 import {Button} from "UIKit.lspkg/Scripts/Components/Button/Button"
 import {addContentToElement} from "UIKit.lspkg/Scripts/Components/Content/ElementContentFactory"
 import {Slider} from "UIKit.lspkg/Scripts/Components/Slider/Slider"
-import {Age, Item, Route, Step, Top, climbMap, findRoute, nearest, planSteps, walkEnd} from "./RouteLogic"
+import {Age, Item, Route, Step, Top, climbMap, findRoute, nearest, planSteps, smoothOutline, walkEnd} from "./RouteLogic"
 import {Climb, TEAL, PALE, arcPath, buildClimb, moveDots, pointFor, yawFor, tint} from "./Draw"
 import {MapView, Node} from "./MapView"
-import {CELL, Found, Grid, SAME_HEIGHT, floorOf} from "./Surfaces"
+import {CELL, Found, Grid, SAME_HEIGHT, floorOf, keepRecent} from "./Surfaces"
 import * as Shapes from "./Shapes"
 
 const AGES: Age[] = [18, 24, 36]
@@ -51,9 +51,15 @@ const BUTTON_X = 18
 const CONTROL_RIGHT = BUTTON_X + 7.5
 /** On the map: how far ahead the age control sits, and how far below eye level (degrees). */
 const MAP_AHEAD = 100
+/** The control and heading are drawn smaller on the map, to fit in view above everything on it. */
+const MAP_SCALE = 0.75
 const MAP_BELOW = 12
 /** Tried in turn when the control would cover a footprint or an arc there. */
-const MAP_BELOW_ELSE = [12, 10, 14, 8, 16, 6, 18, 4, 20, 2, 22, 0, 24]
+const MAP_BELOW_ELSE = [12, 10, 8, 6, 4, 2, 0, -2, -4, -6, -8, -10, -12, 14, 16, 18, 20, 22, 24]
+/** Every route on the map starts from one spot on the floor this far ahead of the user (cm). */
+const START_AHEAD = 160
+/** A surface the scan loses for less than this is still on the map (s). */
+const KEEP_LOST = 3
 /** It follows once the user has turned this far from it (degrees). */
 const MAP_TURN = 15
 const LINE_Y = 5.2
@@ -114,6 +120,8 @@ export class Tiptoe extends BaseScriptComponent {
   private ray = 0
   private nextRegroup = 0
   private foundAt = new Map<number, number>()
+  private recent = new Map<number, {surface: Found; seen: number}>()
+  private mapTops: Found[] = []
   private map: MapView
   /** Where the user stood when the map was begun: climbs are drawn from that side. */
   private mapFrom: {x: number; z: number} | null = null
@@ -175,6 +183,9 @@ export class Tiptoe extends BaseScriptComponent {
   mapNodes(): Node[] {
     return this.map.list()
   }
+  trunkPrints(): SceneObject[] {
+    return this.map.trunkPrints()
+  }
   /** The climb map as the rules give it now, with when each surface was first found. */
   get floorSteadySince(): number {
     return this.floorChangedAt
@@ -185,7 +196,8 @@ export class Tiptoe extends BaseScriptComponent {
    */
   panelCovers(): number {
     if (!this.sliderHost.enabled) return 0
-    return this.covered(this.sliderHost.getTransform().getWorldPosition(), this.panelScale())
+    const t = this.sliderHost.getTransform()
+    return this.covered(t.getWorldPosition(), t.getWorldScale().x)
   }
   get panelPosition(): vec3 {
     return this.sliderHost.getTransform().getWorldPosition()
@@ -450,6 +462,12 @@ export class Tiptoe extends BaseScriptComponent {
 
   private regroup(): void {
     this.found = this.grid.surfaces()
+    this.mapTops = keepRecent(this.found, this.recent, getTime(), KEEP_LOST)
+    // A surface the user has just moved away, or brought back, is taken as it is now.
+    for (const s of this.mapTops) {
+      const now = this.found.find((f) => f.id === s.id)
+      if (now) s.moved = now.moved
+    }
     const floor = floorOf(this.found)
     // A lower large surface found later takes over as the floor.
     const floorMoved = floor !== null && this.floorY !== null && Math.abs(floor.y - this.floorY) > SAME_HEIGHT
@@ -469,10 +487,10 @@ export class Tiptoe extends BaseScriptComponent {
     if (floorMoved && this.state === "hidden") this.ask(START_AFTER_CHANGE)
   }
 
-  private tops(): Top[] {
+  private tops(found: Found[] = this.found): Top[] {
     const floor = this.floorY
     if (floor === null) return []
-    return this.found.map((s) => ({id: s.id, h: s.y - floor, cells: s.cells, moved: s.moved}))
+    return found.map((s) => ({id: s.id, h: s.y - floor, cells: s.cells, moved: s.moved}))
   }
 
   // ---------------------------------------------------------------- climb map
@@ -484,17 +502,19 @@ export class Tiptoe extends BaseScriptComponent {
     this.placeMapPanel(true)
   }
 
-  /** `changed`: the user did something, so what no longer holds goes at once. */
-  private updateMap(changed: boolean): void {
+  private updateMap(): void {
     if (this.state !== "map" || this.floorY === null) return
     const now = getTime()
     // Every height is measured from the floor: wait until it holds still.
     if (now - this.floorChangedAt < 1) return
     const eye = this.eye()
-    if (!this.mapFrom) this.mapFrom = {x: eye.x, z: eye.z}
-    const tops = this.tops()
+    if (!this.mapFrom) {
+      const ahead = this.ahead()
+      this.mapFrom = {x: eye.x + ahead.x * START_AHEAD, z: eye.z + ahead.z * START_AHEAD}
+    }
+    const tops = this.tops(this.mapTops)
     const reached = climbMap(tops, this.age, this.mapFrom, this.map.reached())
-    this.map.update(reached, tops, this.floorY, this.age, this.mapFrom, eye, now, changed)
+    this.map.update(reached, tops, this.floorY, this.age, this.mapFrom, now, eye)
     if (this.map.size) this.say(mapLine(this.map.size))
     else this.say(now - this.floorSeenAt >= NOTHING_AFTER ? LINE_NOTHING : LINE_LOOK)
   }
@@ -521,7 +541,7 @@ export class Tiptoe extends BaseScriptComponent {
     this.mapFrom = null
     this.setButtonText(LINE_CHECK)
     this.placeMapPanel(false)
-    this.updateMap(true)
+    this.updateMap()
   }
 
   /** Footprints and arcs on show, with a radius (cm), for keeping things off them. */
@@ -532,8 +552,7 @@ export class Tiptoe extends BaseScriptComponent {
       for (const c of climbs) for (let k = 0; k <= 12; k++) marks.push({at: c.path(k / 12), radius: 2})
     }
     add(this.prints, this.climbs)
-    for (const node of this.map.list()) add(node.prints, [node.climb])
-    return marks
+    return marks.concat(this.map.marks(this.eye()))
   }
 
   /** How many marks the age control, its button or its line would cover, standing at a point. */
@@ -571,7 +590,7 @@ export class Tiptoe extends BaseScriptComponent {
     let fewest = Infinity
     for (const below of MAP_BELOW_ELSE) {
       const at = eye.add(direction.uniformScale(MAP_AHEAD)).add(new vec3(0, -MAP_AHEAD * Math.tan(below * MathUtils.DegToRad), 0))
-      const count = this.covered(at, 1)
+      const count = this.covered(at, MAP_SCALE)
       if (count < fewest) {
         best = at
         fewest = count
@@ -599,7 +618,7 @@ export class Tiptoe extends BaseScriptComponent {
     const at = vec3.lerp(t.getWorldPosition(), this.mapPanelTarget!, Math.min(1, getDeltaTime() * 6))
     t.setWorldPosition(at)
     t.setWorldRotation(quat.lookAt(eye.sub(at).normalize(), vec3.up()))
-    t.setWorldScale(vec3.one())
+    t.setWorldScale(vec3.one().uniformScale(MAP_SCALE))
   }
 
   /** The age control or its button is aimed at or held. */
@@ -615,6 +634,8 @@ export class Tiptoe extends BaseScriptComponent {
   /** New climbs may have appeared behind it: move it up or down, in the same direction. */
   private keepMapPanelClear(): void {
     if (this.state !== "map" && this.state !== "ready") return
+    // Stay put while it covers nothing.
+    if (this.covered(this.mapPanelTarget!, MAP_SCALE) === 0) return
     const to = this.mapPanelTarget!.sub(this.eye())
     this.mapPanelTarget = this.mapSpot(new vec3(to.x, 0, to.z).normalize())
   }
@@ -659,19 +680,7 @@ export class Tiptoe extends BaseScriptComponent {
   /** Fits the outline, label and pinch box to the surface as it is now. */
   private shapeOutline(outline: Outline, s: Found, key: string): void {
     outline.key = key
-    const has = new Set(s.cells.map((c) => Math.round(c.x) + "," + Math.round(c.z)))
-    const strips: Shapes.Poly[] = []
-    const y = s.y + 0.8
-    const h = CELL / 2
-    for (const c of s.cells) {
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        if (has.has(Math.round(c.x + dx * CELL) + "," + Math.round(c.z + dz * CELL))) continue
-        const at = (along: number, out: number) =>
-          new vec3(c.x + dx * out + dz * along, y, c.z + dz * out + dx * along)
-        strips.push({points: [at(-h, h), at(h, h), at(h, h - 2), at(-h, h - 2)]})
-      }
-    }
-    outline.visual.mesh = Shapes.polyMesh(strips)
+    outline.visual.mesh = Shapes.polyMesh(Shapes.outline(smoothOutline(s.cells), s.y + 0.8, 1.4).rim)
 
     // The label sits over a square that is really part of the surface.
     const mean = (f: (c: {x: number; z: number}) => number) => s.cells.reduce((n, c) => n + f(c), 0) / s.cells.length
@@ -705,7 +714,7 @@ export class Tiptoe extends BaseScriptComponent {
 
   private surfacesChanged(): void {
     this.regroup()
-    this.updateMap(true)
+    this.updateMap()
     if (this.state === "hidden" && !this.pending) this.replan(START_AFTER_CHANGE)
   }
 
@@ -918,7 +927,7 @@ export class Tiptoe extends BaseScriptComponent {
     this.lightStop()
     if (this.state === "map") {
       this.map.clear(getTime())
-      this.updateMap(true)
+      this.updateMap()
     }
     if (this.state === "hidden" && !this.pending) this.replan(START_AFTER_CHANGE)
   }
@@ -1225,8 +1234,14 @@ export class Tiptoe extends BaseScriptComponent {
     if (this.item.enabled) taken.push(facing(this.item.getTransform().getWorldPosition(), ITEM_RADIUS, ITEM_RADIUS))
     const nodes = this.map.list()
     const prints: {obj: SceneObject}[] = nodes.reduce((all: {obj: SceneObject}[], n) => all.concat(n.prints), this.prints)
-    for (const p of prints) taken.push(facing(p.obj.getTransform().getWorldPosition(), 6, 6))
-    for (const n of nodes) taken.push(facing(n.top, 4, 6))
+    for (const obj of prints.map((p) => p.obj).concat(this.map.trunkPrints())) {
+      taken.push(facing(obj.getTransform().getWorldPosition(), 6, 6))
+    }
+    for (const n of nodes) {
+      // The label, when it is this surface's.
+      const label = n.label.getSceneObject()
+      if (label.enabled) taken.push(facing(label.getTransform().getWorldPosition(), 30, 6))
+    }
     for (const c of nodes.map((n) => n.climb).concat(this.climbs)) {
       for (let k = 0; k <= 10; k++) taken.push(facing(c.path(k / 10), 3, 3))
       for (const h of c.obj.children) {
@@ -1332,7 +1347,7 @@ export class Tiptoe extends BaseScriptComponent {
     if (panel.z >= 0) return null
     const x = (panel.x * 75) / -panel.z
     const y = (panel.y * 75) / -panel.z
-    const k = (this.panelScale() * 75) / -panel.z
+    const k = (this.sliderHost.getTransform().getWorldScale().x * 75) / -panel.z
     const on =
       Math.abs(edge.x - x) < PANEL_HALF_WIDTH * k + 2 && edge.y > y + (PANEL_BOTTOM - 2) * k && edge.y < y + (PANEL_TOP + 2) * k
     if (!on) return null
@@ -1376,7 +1391,7 @@ export class Tiptoe extends BaseScriptComponent {
       this.nextRegroup = now + REGROUP_EVERY
       this.regroup()
       this.recheck()
-      this.updateMap(false)
+      this.updateMap()
       this.keepMapPanelClear()
     }
     if (this.commitPending && !this.slider.isDragging) {

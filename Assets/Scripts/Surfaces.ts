@@ -141,6 +141,20 @@ function wideEnough(group: Level[]): boolean {
   return xs.size >= MIN_SIDE && zs.size >= MIN_SIDE
 }
 
+/**
+ * The surfaces found now, plus any the scan has lost for less than `seconds`: two surfaces whose
+ * heights sit 3 cm apart can read as one for a moment. `memory` is kept between calls.
+ */
+export function keepRecent(found: Found[], memory: Map<number, {surface: Found; seen: number}>, now: number, seconds: number): Found[] {
+  for (const surface of found) memory.set(surface.id, {surface, seen: now})
+  const all: Found[] = []
+  memory.forEach((m, id) => {
+    if (now - m.seen < seconds) all.push(m.surface)
+    else memory.delete(id)
+  })
+  return all.sort((a, b) => a.y - b.y)
+}
+
 /** The lowest large surface, or null until one has been seen. */
 export function floorOf(surfaces: Found[]): Found | null {
   return surfaces.find((s) => s.cells.length >= FLOOR_CELLS) || null

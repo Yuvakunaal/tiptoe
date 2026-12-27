@@ -8,10 +8,11 @@ export const PALE = new vec4(0.6, 0.75, 1.0, 1)
 export const BRIGHT = new vec4(1, 0.95, 0.75, 1)
 
 export const ARC_DOTS = 5
-/** Arc line and moving dot radii (cm), and how far an arc peaks over the higher level. */
+/** Arc line and moving dot radii (cm), and how far an arc peaks over the higher footprint: with the
+ * dot's radius and the print's own height, nothing rises 12 cm above the higher surface. */
 const ARC_RADIUS = 0.75
 const ARC_DOT_RADIUS = 1
-const ARC_OVER = 12
+const ARC_OVER = 9
 /** An arc looks at least this wide (cm), and this wide for its apparent height: it is bowed to make up. */
 const ARC_WIDE = 18
 const ARC_SHAPE = 0.6

@@ -29,11 +29,10 @@ export class MapAgeScenario extends Scenario {
       expect(done <= 2, "redrawn after " + done.toFixed(2) + " s").toBe(true)
       const ids = (list: {id: number}[]) => list.map((n) => n.id).sort((a, b) => a - b).join()
       expect(ids(nodes), "the map follows the step rule at " + age).toBe(ids(m.expected()))
-      // Every "hands reach" height is the new one, on the handprint and in its label.
+      // Every "hands reach" height is the new one.
       for (const n of nodes) {
         const s = d.lens().surfaceList().find((k) => k.id === n.id)!
         expect(n.start >= before, "drawn again").toBe(true)
-        expect(Math.abs(n.top.y - n.foot.y - RULES[age].reach) < 0.1, "handprint height").toBe(true)
         expect(n.label.text).toBe(reachLine(Math.round(s.h + RULES[age].reach)))
       }
       await sleep(1000)

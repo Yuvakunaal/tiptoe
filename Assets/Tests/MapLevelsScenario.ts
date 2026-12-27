@@ -47,7 +47,6 @@ export class MapLevelsScenario extends Scenario {
       const want = LEVEL_COLORS[Math.min(n.level, 3) - 1]
       const off = Math.abs(tint.r - want.r) + Math.abs(tint.g - want.g) + Math.abs(tint.b - want.b)
       expect(off < 0.05, "tint of level " + n.level).toBe(true)
-      expect(n.reach.enabled, "line and handprint stay").toBe(true)
     }
 
     // Look at each reached surface in turn: it, and only it, gets the label.
@@ -63,7 +62,8 @@ export class MapLevelsScenario extends Scenario {
         const s = d.lens().surfaceList().find((k) => k.id === n.id)!
         const label = n.label.getSceneObject().getTransform().getWorldPosition()
         const above = label.y - (d.lens().floorHeight! + s.h)
-        expect(above > 7 && above < 13, "label " + above.toFixed(0) + " cm above the surface").toBe(true)
+        expect(above > 19 && above < 25, "label " + above.toFixed(0) + " cm above the surface").toBe(true)
+        expect(d.lens().panelCovers(), "something behind the control while looking at #" + n.id).toBe(0)
         expect(n.label.text).toBe(reachLine(Math.round(s.h + RULES[24].reach)))
         // A small movement of the head keeps it.
         lookAt(n.foot.add(new vec3(3, 0, 0)))

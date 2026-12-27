@@ -1,9 +1,9 @@
 // Run from the repo root: node --test tests/route.test.ts
 import {test} from "node:test"
 import assert from "node:assert/strict"
-import {findRoute, planSteps, nearest, walkEnd, climbEdge, outlineHolding, climbMap, climbSteps} from "../Assets/Scripts/RouteLogic.ts"
+import {findRoute, planSteps, nearest, walkEnd, climbEdge, outlineHolding, climbMap, climbSteps, floorTree, smoothOutline} from "../Assets/Scripts/RouteLogic.ts"
 import type {Age, Item, Reached, Top} from "../Assets/Scripts/RouteLogic.ts"
-import {Grid, floorOf} from "../Assets/Scripts/Surfaces.ts"
+import {Grid, floorOf, keepRecent} from "../Assets/Scripts/Surfaces.ts"
 
 /** A flat rectangle of 10 cm squares, from its corner. */
 function top(id: number, h: number, x0: number, z0: number, w: number, d: number, moved = false): Top {
@@ -286,4 +286,59 @@ test("map: a climb between surfaces starts on the lower one", () => {
   assert.deepEqual([...new Set(steps.map((s) => s.on))], [1, 2])
   assert.ok(steps.filter((s) => s.on === 1).every((s) => nearest(SEAT, s).distance === 0))
   assert.ok(steps.filter((s) => s.on === 2).every((s) => nearest(TABLE, s).distance === 0))
+})
+
+test("map: on the same scan an older age never reaches fewer surfaces", () => {
+  // Rooms of random surfaces, the same from run to run.
+  let seed = 7
+  const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n
+  const ids = (map: Reached[]) => new Set(map.map((r) => r.id))
+  for (let room = 0; room < 300; room++) {
+    const tops = []
+    for (let id = 1; id <= 6; id++) tops.push(top(id, 5 + random(150), random(400), random(200), 20 + 10 * random(8), 20 + 10 * random(6)))
+    let had: Reached[] = []
+    let fewer = new Set<number>()
+    // Each age also keeps the ways up found at the age before, as the Lens does.
+    for (const age of [18, 24, 36] as Age[]) {
+      had = climbMap(tops, age, START, had)
+      for (const id of fewer) assert.ok(ids(had).has(id), `room ${room}: surface ${id} gone at ${age} months`)
+      fewer = ids(had)
+    }
+  }
+})
+
+test("map: a surface the scan loses for under 3 seconds is still there", () => {
+  const found = (id: number) => ({id, y: id, cells: [], moved: false, isNew: false})
+  const memory = new Map()
+  const ids = (now: number, list: number[]) => keepRecent(list.map(found), memory, now, 3).map((s) => s.id)
+  assert.deepEqual(ids(0, [1, 2]), [1, 2])
+  assert.deepEqual(ids(2.9, [1]), [1, 2])
+  assert.deepEqual(ids(3.1, [1]), [1])
+})
+
+test("map: floor paths are one tree from one spot, with no stretch drawn twice", () => {
+  const root = {x: 0, z: 0}
+  // Two ends nearly in line, and one off to the side.
+  const ends = [{x: 200, z: 0}, {x: 100, z: 5}, {x: 60, z: 120}]
+  const tree = floorTree(root, ends)
+  const off = (a: {x: number; z: number}, b: {x: number; z: number}) => Math.hypot(a.x - b.x, a.z - b.z)
+  for (const end of ends) assert.ok(tree.some((s) => off(s, end) < 0.1), "a footprint at each end")
+  // Every footprint but the root has one nearer the root within a stride or so.
+  for (const s of tree) if (s.walked > 0) assert.ok(tree.some((p) => p.walked < s.walked && off(p, s) <= 25), "joined to the tree")
+  tree.forEach((a, i) => tree.slice(i + 1).forEach((b) => assert.ok(off(a, b) >= 8, "drawn twice")))
+  // Far fewer footprints than three separate walks from the root.
+  assert.ok(tree.length < ends.reduce((n, e) => n + off(root, e) / 16, 0) * 0.8)
+})
+
+test("map: a surface outline is one smooth convex ring", () => {
+  const ring = smoothOutline(top(1, 40, 0, 0, 80, 40).cells)
+  assert.ok(ring.length > 8)
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length]
+    const c = ring[(i + 2) % ring.length]
+    const turn = Math.atan2(c.z - b.z, c.x - b.x) - Math.atan2(b.z - a.z, b.x - a.x)
+    const bend = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) * (180 / Math.PI)
+    assert.ok(bend < 50, "no sharp corner, bend " + bend)
+    assert.ok(a.x >= 0 && a.x <= 80 && a.z >= 0 && a.z <= 40)
+  })
 })

@@ -42,7 +42,12 @@ export async function steady(timeoutMs: number = 45000, forSeconds: number = 5):
 }
 
 export function drawn(node: Node): boolean {
-  return node.tint.enabled && node.reach.enabled && node.climb.obj.enabled && node.prints.every((p) => p.obj.enabled)
+  return (
+    node.tint.enabled &&
+    node.climb.obj.enabled &&
+    node.prints.every((p) => p.obj.enabled) &&
+    d.lens().trunkPrints().every((p) => p.enabled)
+  )
 }
 
 /** What the route rules give for the surfaces seen now. */

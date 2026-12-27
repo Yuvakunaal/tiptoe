@@ -428,3 +428,83 @@ export function climbSteps(to: Top, from: Top | null, start: Pt): Step[] {
   leg(steps, edge, {x: edge.x + (middle.x - edge.x) * t, z: edge.z + (middle.z - edge.z) * t}, to.h, to.id, to, middle)
   return steps
 }
+
+// ---------------------------------------------------------------- the map's floor paths and outlines
+
+/** A footprint of the floor tree; `walked` = how far along the tree it is from the root (cm). */
+export type TreeStep = Step & {walked: number}
+
+/**
+ * The floor paths to every first climb, as one tree from one spot: each branch leaves the paths
+ * already drawn at their nearest footprint, so no stretch is drawn twice. Each end gets a footprint.
+ */
+export function floorTree(root: Pt, ends: Pt[]): TreeStep[] {
+  const off = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z)
+  const placed: TreeStep[] = []
+  const left = ends.slice()
+  let joins: {x: number; z: number; walked: number}[] = [{x: root.x, z: root.z, walked: 0}]
+  const put = (x: number, z: number, hx: number, hz: number, walked: number) => {
+    const step = {x, z, h: 0, headingX: hx, headingZ: hz, side: placed.length % 2 === 0 ? -1 : 1, on: 0, walked}
+    placed.push(step)
+    joins.push(step)
+  }
+  while (left.length) {
+    let end = 0
+    let from = joins[0]
+    let length = Infinity
+    left.forEach((p, i) => {
+      for (const j of joins) {
+        if (off(p, j) < length) {
+          length = off(p, j)
+          end = i
+          from = j
+        }
+      }
+    })
+    const to = left.splice(end, 1)[0]
+    if (length < 0.01) continue
+    const hx = (to.x - from.x) / length
+    const hz = (to.z - from.z) / length
+    // The first branch starts with a footprint on the root itself.
+    if (!placed.length) put(from.x, from.z, hx, hz, 0)
+    const count = Math.max(1, Math.round(length / STRIDE))
+    for (let i = 1; i <= count; i++) {
+      const d = (length * i) / count
+      const x = from.x + hx * d
+      const z = from.z + hz * d
+      // Where a branch has only just left another, there is no room for a second footprint.
+      if (i < count && placed.some((p) => off(p, {x, z}) < TREE_APART)) continue
+      put(x, z, hx, hz, from.walked + d)
+    }
+  }
+  return placed
+}
+const TREE_APART = 11
+
+/** How far in from the edge of its squares an outline runs, and how much each corner is rounded. */
+const OUTLINE_HALF = 3
+const ROUNDING = 2
+
+/** One smooth outline round a surface: the hull of its squares with the corners rounded off. */
+export function smoothOutline(cells: Pt[]): Pt[] {
+  const corners: Pt[] = []
+  for (const c of cells) {
+    for (const dx of [-OUTLINE_HALF, OUTLINE_HALF]) {
+      for (const dz of [-OUTLINE_HALF, OUTLINE_HALF]) corners.push({x: c.x + dx, z: c.z + dz})
+    }
+  }
+  let ring = hull(corners)
+  for (let pass = 0; pass < ROUNDING; pass++) {
+    const next: Pt[] = []
+    ring.forEach((a, i) => {
+      const b = ring[(i + 1) % ring.length]
+      // Cut each corner a fixed way back, so long sides stay straight.
+      const length = Math.hypot(b.x - a.x, b.z - a.z)
+      const t = Math.min(0.25, 7 / (length || 1))
+      next.push({x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t})
+      next.push({x: b.x - (b.x - a.x) * t, z: b.z - (b.z - a.z) * t})
+    })
+    ring = next
+  }
+  return ring
+}
