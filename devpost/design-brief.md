@@ -138,6 +138,22 @@ Climb map simplify (approved 2026-12-27; where these differ from the text above,
 - On the same scan, an older age never reaches fewer surfaces.
 - Anything less than 10 cm above the floor counts as floor, not a climb.
 
+- **2026-12-27, UI and steps round (approved by me).** Where these differ from the text above, these apply:
+  - **One panel**, about 36 cm wide at 100 cm: status, four age pills (12, 18, 24, 36 months, each about
+    7 x 4.5 cm, 1 cm apart), then "Check an item" / "Back to map".
+  - **Movable:** pinch and drag its top bar or empty background (buttons don't start a drag). When it is
+    placed, its centre is within 5 degrees sideways and 10 degrees up or down of the middle of my view and
+    the whole panel is in view. It keeps the place I gave it, glides back if I turn more than 15 degrees,
+    and never moves while aimed at or held.
+  - **Minimise:** a minus at the top left (3 x 3 cm) shrinks it in 0.25 s to a 5 x 5 cm round gear with the
+    current answer in one small line below. The gear restores it in the same place.
+  - **Ages (my assumptions, not research facts):** 12 months: max step 30 cm, reach 87 cm. 18: 45, 95.
+    24: 50, 101. 36: 50, 112.
+  - **Steps:** every climb has a numbered badge. Only the step I'm looking at also shows "up N cm (limit M)",
+    from the scanned heights and the age's rule.
+  - **Motion and sound:** footprints appear one by one, arcs draw themselves upward, badges pop in as the
+    climb reaches them, and a soft chime plays with the answer.
+
 ## Out of scope
 - Object recognition.
 - Actually detecting moved furniture.

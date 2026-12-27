@@ -193,6 +193,14 @@ export class MapView {
     return marks
   }
 
+  /** Where the label on show is, and half its size, for badges to keep out of. */
+  get labelBox(): {at: vec3; halfWidth: number; halfHeight: number} | null {
+    if (!this.labelled) return null
+    const t = this.labelled.label.getSceneObject().getTransform()
+    const k = t.getWorldScale().x
+    return {at: t.getWorldPosition(), halfWidth: LABEL_HALF_WIDTH * k, halfHeight: LABEL_HALF_HEIGHT * k}
+  }
+
   private labelSpot(node: Node): vec3 {
     return node.foot.add(new vec3(0, LABEL_ABOVE - 1, 0))
   }
@@ -303,9 +311,11 @@ export class MapView {
       p.obj.getTransform().setWorldPosition(Draw.pointFor(p.step, floorY))
     }
     const shown = node.climb.obj.enabled
+    const born = node.climb.born
     node.climb.obj.destroy()
     node.climb = this.arc(node.root, node.takeOff, node.landing, surface, floorY, eye)
     node.climb.obj.enabled = shown
+    node.climb.born = born
   }
 
   private shapeTint(node: Node, surface: Top, floorY: number): void {
@@ -335,7 +345,11 @@ export class MapView {
           if (i === 0) this.onTap(p.obj.getTransform().getWorldPosition())
         }
       })
-      if (age >= ARC_AFTER) node.climb.obj.enabled = true
+      if (age >= ARC_AFTER) {
+        node.climb.obj.enabled = true
+        if (node.climb.born < 0) node.climb.born = time
+        Draw.growArc(node.climb, time)
+      }
       if (age < DONE_AFTER) continue
       node.tint.enabled = true
       if (time < node.animUntil) Draw.moveDots(node.climb, eye, time)

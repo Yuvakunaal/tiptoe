@@ -2,9 +2,11 @@
 // Units are cm. x and z are the world floor plane, h is height above the floor.
 // These numbers are the brief's assumptions, not research facts.
 
-export type Age = 18 | 24 | 36
+export type Age = 12 | 18 | 24 | 36
+export const AGES: Age[] = [12, 18, 24, 36]
 
 export const RULES: Record<number, {maxStep: number; reach: number}> = {
+  12: {maxStep: 30, reach: 87},
   18: {maxStep: 45, reach: 95},
   24: {maxStep: 50, reach: 101},
   36: {maxStep: 50, reach: 112},
@@ -511,3 +513,12 @@ export function smoothOutline(cells: Pt[]): Pt[] {
   }
   return ring
 }
+
+export type Rise = {number: number; up: number; limit: number}
+
+/** Each climb of a route from the floor, given the surfaces' heights in order: number, rise and limit. */
+export function stepRises(heights: number[], age: Age): Rise[] {
+  return heights.map((h, i) => ({number: i + 1, up: Math.round(Math.max(0, h - (i ? heights[i - 1] : 0))), limit: RULES[age].maxStep}))
+}
+
+export const upLine = (up: number, limit: number) => `up ${up} cm (limit ${limit})`

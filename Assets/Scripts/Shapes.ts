@@ -32,14 +32,14 @@ export function polyMesh(polys: Poly[]): RenderMesh {
 }
 
 /** A round line along a path that stays near one upright plane, the same from every side. */
-export function tubeMesh(path: (t: number) => vec3, radius: number): RenderMesh {
+export function tubeMesh(path: (t: number) => vec3, radius: number, upTo: number = 1): RenderMesh {
   const segments = 48
   const sides = 8
   const along = path(1).sub(path(0))
   const flat = new vec3(along.x, 0, along.z)
   const aside = flat.length > 0.01 ? flat.normalize().cross(vec3.up()) : vec3.right()
   const ring = (i: number): vec3[] => {
-    const t = i / segments
+    const t = (i / segments) * upTo
     const tangent = path(Math.min(1, t + 0.005)).sub(path(Math.max(0, t - 0.005))).normalize()
     const side = aside.sub(tangent.uniformScale(aside.dot(tangent))).normalize()
     const normal = side.cross(tangent).normalize()

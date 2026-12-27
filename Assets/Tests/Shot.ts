@@ -2,7 +2,7 @@
 import {sleep, waitUntil} from "Leaf.lspkg/Utils/common/Utils"
 import * as d from "./TiptoeDriver"
 
-export async function shot(age: 18 | 24 | 36, spot: "shot" | "video" | "age" = "shot"): Promise<void> {
+export async function shot(age: 12 | 18 | 24 | 36, spot: "shot" | "video" | "age" = "shot"): Promise<void> {
   const room = await d.room()
   await d.hideAt(new d.Finger(), room[spot])
   if (age !== 18) {

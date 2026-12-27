@@ -29,6 +29,15 @@ import {MoveButtonShotScenario} from "./MoveButtonShotScenario"
 import {MovedShotScenario} from "./MovedShotScenario"
 import {VideoSpotScenario} from "./VideoSpotScenario"
 import {WithinShotScenario} from "./WithinShotScenario"
+import {PanelDragScenario} from "./PanelDragScenario"
+import {PanelClampScenario} from "./PanelClampScenario"
+import {PanelMinimiseScenario} from "./PanelMinimiseScenario"
+import {MapShot12Scenario} from "./MapShot12Scenario"
+import {MapShotMiniScenario} from "./MapShotMiniScenario"
+import {EdgeLeftScenario} from "./EdgeLeftScenario"
+import {EdgeRightScenario} from "./EdgeRightScenario"
+import {EdgeTopScenario} from "./EdgeTopScenario"
+import {EdgeBottomScenario} from "./EdgeBottomScenario"
 
 @component
 export class LeafIndex extends BaseScriptComponent {
@@ -63,5 +72,14 @@ export class LeafIndex extends BaseScriptComponent {
     {id: "survey", typename: SurveyScenario.getTypeName()},
     {id: "video_spot", typename: VideoSpotScenario.getTypeName()},
     {id: "shot_within", typename: WithinShotScenario.getTypeName()},
+    {id: "m7_drag", typename: PanelDragScenario.getTypeName()},
+    {id: "m8_clamp", typename: PanelClampScenario.getTypeName()},
+    {id: "m9_minimise", typename: PanelMinimiseScenario.getTypeName()},
+    {id: "map_shot_12", typename: MapShot12Scenario.getTypeName()},
+    {id: "map_shot_mini", typename: MapShotMiniScenario.getTypeName()},
+    {id: "edge_left", typename: EdgeLeftScenario.getTypeName()},
+    {id: "edge_right", typename: EdgeRightScenario.getTypeName()},
+    {id: "edge_top", typename: EdgeTopScenario.getTypeName()},
+    {id: "edge_bottom", typename: EdgeBottomScenario.getTypeName()},
   ]
 }

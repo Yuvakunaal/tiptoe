@@ -6,6 +6,8 @@ import * as d from "./TiptoeDriver"
 import * as m from "./MapDriver"
 
 /** Map 1: with no pinch, every surface the rules allow is drawn within 2 s, and nothing else is. */
+import {sleep} from "Leaf.lspkg/Utils/common/Utils"
+
 @component
 export class MapScenario extends Scenario {
   async run(): Promise<void> {
@@ -112,8 +114,14 @@ export class MapScenario extends Scenario {
       .children.filter((o) => o.enabled && !o.name.startsWith("Tap"))
       .map((o) => o.name)
       .sort()
-    expect(shown.join(), "nothing else on show").toBe("ClimbMap,Panel")
+    expect(shown.join(), "nothing else on show").toBe("Badges,ClimbMap,Panel")
     expect(lens.printCount).toBe(0)
+    // Every climb is numbered by how many climbs it takes, and the answer came with one chime.
+    await sleep(1500)
+    expect(lens.stepNumbers.join(), "a badge for every climb").toBe(
+      lens.mapNodes().map((n) => n.level).sort((a, b) => a - b).join()
+    )
+    expect(lens.chimeCount, "one chime with the answer").toBe(1)
     await d.panelClear("map")
     expect(lens.lineText).toBe(mapLine(lens.mapNodes().length))
   }

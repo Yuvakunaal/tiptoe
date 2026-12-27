@@ -188,7 +188,7 @@ export async function hideAt(finger: Finger, spot: Spot): Promise<number> {
 }
 
 /** Pinch an age pill. */
-export async function pickAge(age: 18 | 24 | 36): Promise<void> {
+export async function pickAge(age: 12 | 18 | 24 | 36): Promise<void> {
   await new Finger().trigger(await control("Age" + age))
 }
 

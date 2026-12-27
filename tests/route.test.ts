@@ -1,7 +1,7 @@
 // Run from the repo root: node --test tests/route.test.ts
 import {test} from "node:test"
 import assert from "node:assert/strict"
-import {findRoute, planSteps, nearest, walkEnd, climbEdge, outlineHolding, climbMap, climbSteps, floorTree, smoothOutline} from "../Assets/Scripts/RouteLogic.ts"
+import {findRoute, planSteps, nearest, walkEnd, climbEdge, outlineHolding, climbMap, climbSteps, floorTree, smoothOutline, stepRises, upLine, RULES} from "../Assets/Scripts/RouteLogic.ts"
 import type {Age, Item, Reached, Top} from "../Assets/Scripts/RouteLogic.ts"
 import {Grid, floorOf, keepRecent} from "../Assets/Scripts/Surfaces.ts"
 
@@ -350,4 +350,32 @@ test("anything less than 10 cm above the floor counts as floor, not a climb", ()
   // It is not climbed by a route either, and lifts no one's reach.
   assert.equal(findRoute([low], {x: 80, z: 20, h: 118}, 36, START).kind, "none")
   assert.equal(findRoute([step], {x: 80, z: 120, h: 118}, 36, START).kind, "climb")
+})
+
+test("12 months: steps of 30 cm at most, reach 87 cm", () => {
+  assert.deepEqual(RULES[12], {maxStep: 30, reach: 87})
+  const item = {x: 115, z: 20, h: 117}
+  // 30 cm up to a seat is a climb; 31 cm is not.
+  assert.deepEqual(route(item, 12, [top(1, 30, 100, 0, 40, 40)]), {kind: "climb", ids: [1]})
+  assert.equal(route(item, 12, [top(1, 31, 100, 0, 40, 40)]).kind, "none")
+  assert.equal(route({x: 165, z: 0, h: 87}, 12, []).kind, "floor")
+  assert.equal(route({x: 165, z: 0, h: 88}, 12, []).kind, "none")
+  assert.deepEqual(climbMap(ROOM, 12, START), [])
+})
+
+test("a 12 month old never reaches more surfaces than an 18 month old", () => {
+  const room = [top(1, 28, 100, 0, 40, 40), top(2, 55, 150, 0, 60, 60), top(3, 45, 100, 100, 40, 40)]
+  assert.deepEqual(climbMap(room, 12, START).map((r) => r.id), [1, 2])
+  assert.deepEqual(climbMap(room, 18, START).map((r) => r.id).sort(), [1, 2, 3])
+})
+
+test("steps are numbered from the floor, each with its rise and the age's limit", () => {
+  assert.deepEqual(stepRises([42, 85], 18), [
+    {number: 1, up: 42, limit: 45},
+    {number: 2, up: 43, limit: 45},
+  ])
+  assert.deepEqual(stepRises([28.4, 55], 12).map((s) => [s.number, s.up, s.limit]), [[1, 28, 30], [2, 27, 30]])
+  // A step down is not a rise.
+  assert.equal(stepRises([50, 37], 24)[1].up, 0)
+  assert.equal(upLine(42, 45), "up 42 cm (limit 45)")
 })

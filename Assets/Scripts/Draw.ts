@@ -16,12 +16,32 @@ const ARC_OVER = 9
 /** An arc looks at least this wide (cm), and this wide for its apparent height: it is bowed to make up. */
 const ARC_WIDE = 18
 const ARC_SHAPE = 0.6
+/** An arc draws itself from the bottom up in this long. */
+export const ARC_DRAW = 0.5
 /** Trips a dot makes along its arc each second. */
 const DOT_SPEED = 0.6
 
 export type Path3 = (t: number) => vec3
 /** One level to the next: the arc with its moving dots, and the two hands on the edge. */
-export type Climb = {obj: SceneObject; materials: Material[]; dots: SceneObject[]; path: Path3}
+export type Climb = {
+  obj: SceneObject
+  materials: Material[]
+  dots: SceneObject[]
+  path: Path3
+  /** The footprints it goes between, and when it began to draw (-1 before that). */
+  from: Step
+  to: Step
+  born: number
+  arc: RenderMeshVisual
+  drawn: number
+}
+
+/** Extends the arc towards its top until it is whole. */
+export function growArc(climb: Climb, now: number): void {
+  if (climb.born < 0 || climb.drawn >= 1) return
+  climb.drawn = Math.min(1, Math.max(0.04, (now - climb.born) / ARC_DRAW))
+  climb.arc.mesh = Shapes.tubeMesh(climb.path, ARC_RADIUS, climb.drawn)
+}
 
 export function tint(color: vec4, alpha: number): vec4 {
   return new vec4(color.r, color.g, color.b, alpha)
@@ -99,7 +119,7 @@ export function buildClimb(
   const dot = solid(tint(BRIGHT, 1))
   const hand = solid(tint(BRIGHT, 1))
 
-  Shapes.addVisual(Shapes.child(obj, "Arc"), Shapes.tubeMesh(path, ARC_RADIUS), line, 30)
+  const arc = Shapes.addVisual(Shapes.child(obj, "Arc"), Shapes.tubeMesh(path, ARC_RADIUS, 0.04), line, 30)
 
   const mesh = Shapes.polyMesh([Shapes.ellipse(0, 0, ARC_DOT_RADIUS, ARC_DOT_RADIUS, false)])
   const dots: SceneObject[] = []
@@ -127,11 +147,12 @@ export function buildClimb(
       h.getTransform().setWorldRotation(yaw)
     }
   }
-  return {obj, materials: [line, dot, hand], dots, path}
+  return {obj, materials: [line, dot, hand], dots, path, from, to, born: -1, arc, drawn: 0.04}
 }
 
 export function moveDots(climb: Climb, eye: vec3, now: number): void {
   climb.dots.forEach((d, i) => {
+    if (climb.drawn < 1) return d.getTransform().setWorldPosition(climb.path(0))
     const at = climb.path((now * DOT_SPEED + i / ARC_DOTS) % 1)
     d.getTransform().setWorldPosition(at)
     d.getTransform().setWorldRotation(quat.lookAt(eye.sub(at).normalize(), vec3.up()))
