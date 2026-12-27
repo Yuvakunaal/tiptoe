@@ -153,6 +153,18 @@ Climb map simplify (approved 2026-12-27; where these differ from the text above,
     from the scanned heights and the age's rule.
   - **Motion and sound:** footprints appear one by one, arcs draw themselves upward, badges pop in as the
     climb reaches them, and a soft chime plays with the answer.
+- **2026-12-27, fixed panel (approved by me).** Replaces the movable panel; where these differ from
+  the text above, these apply:
+  - **Removed:** dragging and glide-back.
+  - **Fixed** in the top-left corner of my view, 2 cm inside the edges, at 100 cm. It stays there when
+    I turn my head.
+  - **Compact:** about 19 cm wide and no more than 24 cm tall. Age pills in a 2 x 2 grid (12, 18 / 24,
+    36), each 7 x 4 cm, 1 cm apart.
+  - **Minimise:** the minus shrinks it to a 5 x 5 cm gear in the same corner, with the short answer
+    under it. The gear restores it.
+  - **No climbs:** "Nothing to climb. Hands still reach N cm from the floor", N being that age's reach.
+  - **Overlap:** with the gear showing, no footprint, badge or label sits behind it. With the panel
+    open, overlap is allowed, but the whole panel is in view.
 
 ## Out of scope
 - Object recognition.

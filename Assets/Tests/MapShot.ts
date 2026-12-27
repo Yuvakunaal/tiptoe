@@ -3,10 +3,9 @@ import {sleep, waitUntil} from "Leaf.lspkg/Utils/common/Utils"
 import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
 import * as d from "./TiptoeDriver"
 import * as m from "./MapDriver"
-import {dragBy} from "./PanelDriver"
 
 /** The map at an age. `animating` ends the run while the top level's labels are up. */
-export async function mapShot(age: 12 | 18 | 24 | 36, animating: boolean = false): Promise<void> {
+export async function mapShot(age: 12 | 18 | 24 | 36, animating: boolean = false, gear: boolean = false): Promise<void> {
   await m.mapDrawn()
   await sleep(4000)
   if (age !== 18) {
@@ -16,10 +15,11 @@ export async function mapShot(age: 12 | 18 | 24 | 36, animating: boolean = false
   // At 12 months a room may have nothing within a step: then there is no map to wait for.
   await sleep(3000)
   if (d.lens().mapNodes().length) await m.mapDrawn()
+  if (gear) await new d.Finger().trigger(await d.control("Minimise"))
   // The Preview stops drawing when a scenario ends, so this freezes the frame.
   d.hideBanner()
   await sleep(animating ? 200 : 4000)
-  print("[Tiptoe shot] map " + age + " behind panel=" + d.lens().panelCovers() + " " + m.describe())
+  print("[Tiptoe shot] map " + age + (gear ? " gear" : " open") + " behind panel=" + d.lens().panelCovers() + " " + m.describe())
 }
 
 /** After pinching "Check an item". */
@@ -49,22 +49,4 @@ export async function movedMapShot(): Promise<void> {
   await sleep(4000)
   print("[Tiptoe shot] map moved behind panel=" + d.lens().panelCovers())
   print("[Tiptoe shot] moved #" + node.id + ": " + m.describe())
-}
-
-export async function miniShot(): Promise<void> {
-  await m.mapDrawn()
-  await sleep(4000)
-  await new d.Finger().trigger(await d.control("Minimise"))
-  d.hideBanner()
-  await sleep(3000)
-}
-
-export async function edgeShot(right: number, up: number): Promise<void> {
-  await m.mapDrawn()
-  await sleep(4000)
-  await dragBy("PanelBar", right, up)
-  d.hideBanner()
-  await sleep(3000)
-  const at = d.lens().panelAngles()
-  print(`[Tiptoe shot] edge yaw ${at.yaw.toFixed(1)} pitch ${at.pitch.toFixed(1)}`)
 }

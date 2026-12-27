@@ -10,7 +10,6 @@ import {MapLevelsScenario} from "./MapLevelsScenario"
 import {MapAgeScenario} from "./MapAgeScenario"
 import {MapMoveScenario} from "./MapMoveScenario"
 import {MapCheckScenario} from "./MapCheckScenario"
-import {MapHoldScenario} from "./MapHoldScenario"
 import {MapShotCheckScenario} from "./MapShotCheckScenario"
 import {MapShotMovedScenario} from "./MapShotMovedScenario"
 import {SurveyScenario} from "./SurveyScenario"
@@ -29,15 +28,13 @@ import {MoveButtonShotScenario} from "./MoveButtonShotScenario"
 import {MovedShotScenario} from "./MovedShotScenario"
 import {VideoSpotScenario} from "./VideoSpotScenario"
 import {WithinShotScenario} from "./WithinShotScenario"
-import {PanelDragScenario} from "./PanelDragScenario"
-import {PanelClampScenario} from "./PanelClampScenario"
+import {PanelCornerScenario} from "./PanelCornerScenario"
+import {MapShotGear12Scenario} from "./MapShotGear12Scenario"
+import {MapShotGear18Scenario} from "./MapShotGear18Scenario"
+import {MapShotGear24Scenario} from "./MapShotGear24Scenario"
+import {MapShotGear36Scenario} from "./MapShotGear36Scenario"
 import {PanelMinimiseScenario} from "./PanelMinimiseScenario"
 import {MapShot12Scenario} from "./MapShot12Scenario"
-import {MapShotMiniScenario} from "./MapShotMiniScenario"
-import {EdgeLeftScenario} from "./EdgeLeftScenario"
-import {EdgeRightScenario} from "./EdgeRightScenario"
-import {EdgeTopScenario} from "./EdgeTopScenario"
-import {EdgeBottomScenario} from "./EdgeBottomScenario"
 
 @component
 export class LeafIndex extends BaseScriptComponent {
@@ -49,7 +46,6 @@ export class LeafIndex extends BaseScriptComponent {
     {id: "m3_age", typename: MapAgeScenario.getTypeName()},
     {id: "m4_move", typename: MapMoveScenario.getTypeName()},
     {id: "m5_check", typename: MapCheckScenario.getTypeName()},
-    {id: "m6_hold", typename: MapHoldScenario.getTypeName()},
     {id: "c2_climb", typename: ClimbScenario.getTypeName()},
     {id: "c2_early_pinch", typename: EarlyPinchScenario.getTypeName()},
     {id: "c3_age", typename: AgeScenario.getTypeName()},
@@ -72,14 +68,12 @@ export class LeafIndex extends BaseScriptComponent {
     {id: "survey", typename: SurveyScenario.getTypeName()},
     {id: "video_spot", typename: VideoSpotScenario.getTypeName()},
     {id: "shot_within", typename: WithinShotScenario.getTypeName()},
-    {id: "m7_drag", typename: PanelDragScenario.getTypeName()},
-    {id: "m8_clamp", typename: PanelClampScenario.getTypeName()},
-    {id: "m9_minimise", typename: PanelMinimiseScenario.getTypeName()},
+    {id: "m7_corner", typename: PanelCornerScenario.getTypeName()},
+    {id: "map_shot_gear_12", typename: MapShotGear12Scenario.getTypeName()},
+    {id: "map_shot_gear_18", typename: MapShotGear18Scenario.getTypeName()},
+    {id: "map_shot_gear_24", typename: MapShotGear24Scenario.getTypeName()},
+    {id: "map_shot_gear_36", typename: MapShotGear36Scenario.getTypeName()},
+    {id: "m8_minimise", typename: PanelMinimiseScenario.getTypeName()},
     {id: "map_shot_12", typename: MapShot12Scenario.getTypeName()},
-    {id: "map_shot_mini", typename: MapShotMiniScenario.getTypeName()},
-    {id: "edge_left", typename: EdgeLeftScenario.getTypeName()},
-    {id: "edge_right", typename: EdgeRightScenario.getTypeName()},
-    {id: "edge_top", typename: EdgeTopScenario.getTypeName()},
-    {id: "edge_bottom", typename: EdgeBottomScenario.getTypeName()},
   ]
 }

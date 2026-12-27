@@ -521,4 +521,7 @@ export function stepRises(heights: number[], age: Age): Rise[] {
   return heights.map((h, i) => ({number: i + 1, up: Math.round(Math.max(0, h - (i ? heights[i - 1] : 0))), limit: RULES[age].maxStep}))
 }
 
+/** When an age has nothing to climb: what can still be reached without climbing. */
+export const nothingLine = (age: Age) => `Nothing to climb.\nHands still reach\n${RULES[age].reach} cm from the floor`
+
 export const upLine = (up: number, limit: number) => `up ${up} cm (limit ${limit})`

@@ -109,7 +109,7 @@ export class MapScenario extends Scenario {
       expect(tree.slice(i + 1).every((b) => a.distance(b) > 3), "no footprint twice").toBe(true)
       expect(tree.some((b, k) => k !== i && a.distance(b) < 30), "joined to the tree").toBe(true)
     })
-    expect(lens.panelCovers(), "footprints, arcs or labels behind the control or heading").toBe(0)
+    expect(lens.panelInView(), "the whole panel in view").toBe(true)
     const shown = findSceneObjectByName("Tiptoe")!
       .children.filter((o) => o.enabled && !o.name.startsWith("Tap"))
       .map((o) => o.name)

@@ -3,10 +3,10 @@
 // "Moving furniture" is a pinch: the stand-in dims the surface and leaves it out of the route.
 import {IK} from "InteractionKit.lspkg/IK"
 import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
-import {Interactor, InteractorInputType, InteractorTriggerType} from "InteractionKit.lspkg/Core/Interactor/Interactor"
+import {InteractorInputType, InteractorTriggerType} from "InteractionKit.lspkg/Core/Interactor/Interactor"
 import {Bounds, Panel, makeButton, paint} from "./Panel"
 import {Badges, Step as Badge} from "./Badges"
-import {Age, Item, Route, Step, Top, CLIMB_FROM, climbMap, findRoute, stepRises, nearest, planSteps, smoothOutline, walkEnd} from "./RouteLogic"
+import {Age, Item, Route, Step, Top, CLIMB_FROM, climbMap, findRoute, stepRises, nothingLine, nearest, planSteps, smoothOutline, walkEnd} from "./RouteLogic"
 import {Climb, TEAL, PALE, arcPath, buildClimb, moveDots, pointFor, yawFor, tint, growArc, ARC_DRAW} from "./Draw"
 import {MapView, Node} from "./MapView"
 import {CELL, Found, Grid, SAME_HEIGHT, floorOf, keepRecent} from "./Surfaces"
@@ -33,25 +33,18 @@ const LIFT = 8
 /** The display is narrower than the camera image: closer to an edge than this is out of view. */
 const ITEM_MARGIN_X = 0.09
 const ITEM_MARGIN_Y = 0.04
-/** The panel stands this far from the eye, so it is always the same size in view. */
+/** The panel hangs in the top-left corner of the view, this deep and this far inside its edges (cm). */
 const PANEL_AHEAD = 100
-/** It keeps this far inside the edges of the display (fractions of the view). */
-const PANEL_MARGIN_X = 0.01
-const PANEL_MARGIN_Y = 0.01
-/** Its pills sit this far below eye level when nothing is in the way (degrees). */
-const PANEL_BELOW = 12
-/** It follows once the user has turned this far from where it was placed (degrees). */
-const PANEL_TURN = 15
-/** The furthest its centre goes from the middle of the view (degrees). */
-const PANEL_YAW = 5
-const PANEL_PITCH = 10
+const PANEL_INSET = 2
+/** The corner of the display, as fractions of the camera image from its left and top. */
+const DISPLAY_LEFT = 0
+const DISPLAY_TOP = 0
 /** Every route on the map starts from one spot on the floor this far ahead of the user (cm). */
 const START_AHEAD = 160
 /** A surface the scan loses for less than this is still on the map (s). */
 const KEEP_LOST = 3
 export const LINE_LOOK = "Look around\nincluding the floor"
 export const LINE_PINCH = "Pinch a spot"
-export const LINE_NOTHING = "Nothing to climb\nin what you scanned"
 export const LINE_CHECK = "Check an item"
 export const LINE_BACK = "Back to map"
 export const mapLine = (n: number) => `Can climb onto\n${n} surface${n === 1 ? "" : "s"}`
@@ -59,11 +52,11 @@ export const mapLine = (n: number) => `Can climb onto\n${n} surface${n === 1 ? "
 const NOTHING_AFTER = 3
 export const LINE_NEW_SPOT = "Pinch a new spot"
 export const LINE_LOOKING = "Looking..."
-export const LINE_NO_ROUTE = "No route found\nin what you scanned"
+export const LINE_NO_ROUTE = "No route found\nin what you\nscanned"
 export const LINE_FROM_FLOOR = "Within reach\nfrom the floor"
 export const LINE_MOVE = "Move this away"
 export const LINE_MOVED = "Moved away"
-export const climbLine = (steps: number) => `Reachable by climbing\n${steps} step${steps === 1 ? "" : "s"}`
+export const climbLine = (steps: number) => `Reachable by\nclimbing: ${steps} step${steps === 1 ? "" : "s"}`
 
 /** The dotted line from the last footprint up to the item: dot radius and spacing (cm). */
 const REACH_DOT_RADIUS = 1
@@ -78,9 +71,8 @@ export type SurfaceInfo = {id: number; h: number; moved: boolean; cells: {x: num
 
 type Print = {obj: SceneObject; material: Material; step: Step}
 type Reach = {obj: SceneObject; material: Material}
-type Angles = {yaw: number; pitch: number}
 /** A thing the panel must not cover: a point, its radius (cm), and how much it matters. */
-type Mark = {at: vec3; radius: number; weight?: number}
+type Mark = {at: vec3; radius: number}
 type Fading = {prints: Print[]; climbs: Climb[]; reach: Reach | null; start: number}
 type Outline = {
   obj: SceneObject
@@ -142,11 +134,6 @@ export class Tiptoe extends BaseScriptComponent {
   private arrow: SceneObject
   private arrowTarget = ""
   private panel: Panel
-  private panelTarget: vec3 | null = null
-  private placedRotation = quat.quatIdentity()
-  /** Where the user dragged it to, as angles from the middle of the view. */
-  private userSpot: Angles | null = null
-  private dragOffset = vec3.zero()
   private badges: Badges
   private chime: AudioComponent
   private chimes = 0
@@ -180,7 +167,7 @@ export class Tiptoe extends BaseScriptComponent {
    */
   /** Footprints, arcs, labels, the route or the item behind the panel. */
   panelCovers(): number {
-    return this.panel.root.enabled ? this.covered(this.panel.root.getTransform().getWorldPosition()) : 0
+    return this.panel.root.enabled ? this.covered(this.allMarks()) : 0
   }
   get chimeCount(): number {
     return this.chimes
@@ -197,12 +184,21 @@ export class Tiptoe extends BaseScriptComponent {
   get riseLine(): string {
     return this.badges.rise
   }
-  /** The panel centre from the middle of the view, degrees right and up. */
-  panelAngles(): {yaw: number; pitch: number} {
-    return this.anglesOf(this.panelPosition, this.headRotation())
+  /** The panel's top-left corner from the eye (cm): right, up and ahead. */
+  panelCorner(): vec3 {
+    const local = this.camera.getSceneObject().getTransform().getInvertedWorldTransform().multiplyPoint(this.panelPosition)
+    return new vec3(local.x, local.y, -local.z)
   }
+  /** Width and height of what is on show of the panel (cm). */
+  panelSize(): vec2 {
+    const b = this.panel.bounds
+    return new vec2(b.right - b.left, b.top - b.bottom)
+  }
+  /** All four corners of what is on show of the panel are on the display. */
   panelInView(): boolean {
-    return this.inViewAt(this.panel.root.getTransform().getWorldPosition())
+    const t = this.panel.root.getTransform().getWorldTransform()
+    const b = this.panel.bounds
+    return [b.left, b.right].every((x) => [b.bottom, b.top].every((y) => this.inView(t.multiplyPoint(new vec3(x, y, 0)), 0.005)))
   }
   panelTextOverflow(): number {
     return this.panel.textOverflow()
@@ -293,6 +289,8 @@ export class Tiptoe extends BaseScriptComponent {
   onAwake(): void {
     this.createEvent("OnStartEvent").bind(() => this.build())
     this.createEvent("UpdateEvent").bind(() => this.update())
+    // After the head has moved, so the panel never lags behind it.
+    this.createEvent("LateUpdateEvent").bind(() => this.pinPanel())
   }
 
   private build(): void {
@@ -307,9 +305,6 @@ export class Tiptoe extends BaseScriptComponent {
       {
         onAge: (age) => this.pickAge(age),
         onAction: () => this.toggleCheck(),
-        onDragStart: (i) => this.startDrag(i),
-        onDrag: (i) => this.drag(i),
-        onDragEnd: () => {},
       },
       LINE_CHECK
     )
@@ -463,7 +458,6 @@ export class Tiptoe extends BaseScriptComponent {
     this.state = "map"
     this.floorSeenAt = getTime()
     this.panel.setControls(true)
-    this.placePanel(true)
   }
 
   private updateMap(): void {
@@ -484,7 +478,7 @@ export class Tiptoe extends BaseScriptComponent {
       this.sound()
     }
     if (this.map.size) this.say(mapLine(this.map.size))
-    else this.say(now - this.floorSeenAt >= NOTHING_AFTER ? LINE_NOTHING : LINE_LOOK)
+    else this.say(now - this.floorSeenAt >= NOTHING_AFTER ? nothingLine(this.age) : LINE_LOOK)
   }
 
   /** "Check an item" hides the map and waits for a spot; "Back to map" returns. */
@@ -523,24 +517,10 @@ export class Tiptoe extends BaseScriptComponent {
     return marks.concat(this.map.marks(this.eye()))
   }
 
-  /** Everything the panel must not cover, with a radius (cm). */
+  /** Everything the panel or gear can have in front of it, with a radius (cm). */
   private allMarks(): Mark[] {
     const marks: Mark[] = this.marks().concat(this.badges.marks())
-    if (this.item.enabled) marks.push({at: this.item.getTransform().getWorldPosition(), radius: ITEM_RADIUS, weight: 20})
-    // The whole planned route, so the panel does not jump as its footprints appear.
-    this.steps.forEach((step, i) => {
-      marks.push({at: pointFor(step, this.floorY!), radius: 7})
-      const before = this.steps[i - 1]
-      if (!before || !step.on || before.on === step.on) return
-      const path = arcPath(pointFor(before, this.floorY!), pointFor(step, this.floorY!))
-      for (let k = 1; k < 8; k++) marks.push({at: path(k / 8), radius: 4})
-      marks.push({at: new vec3(step.x, this.floorY! + step.h, step.z), radius: 12})
-    })
-    // The dotted line up to the item, before and after it is drawn.
-    const last = this.steps[this.steps.length - 1]
-    if (last && this.itemSpot) {
-      for (let k = 1; k < 12; k++) marks.push({at: vec3.lerp(pointFor(last, this.floorY!), this.itemSpot, k / 12), radius: 3})
-    }
+    if (this.item.enabled) marks.push({at: this.item.getTransform().getWorldPosition(), radius: ITEM_RADIUS})
     this.outlines.forEach((o) => {
       if (!o.obj.enabled) return
       const at = o.label.getSceneObject().getTransform().getWorldPosition()
@@ -550,175 +530,43 @@ export class Tiptoe extends BaseScriptComponent {
     return marks
   }
 
-  /** How many marks what is on show of the panel would cover, standing at a point and facing the eye. */
-  private covered(at: vec3, marks: Mark[] = this.allMarks(), bounds: Bounds = this.panel.bounds): number {
-    const eye = this.eye()
-    const out = eye.sub(at).normalize()
-    const right = vec3.up().cross(out).normalize()
-    const up = out.cross(right)
+  /** How many marks lie behind what is on show of the panel, seen from the eye. */
+  private covered(marks: Mark[]): number {
+    const camera = this.camera.getSceneObject().getTransform().getInvertedWorldTransform()
+    const corner = this.panelCorner()
+    const bounds = this.panel.bounds
     // A little air round it, so nothing touches its edges.
     const air = 0.5
     let count = 0
     for (const mark of marks) {
-      const ray = mark.at.sub(eye)
-      const t = at.sub(eye).dot(out) / ray.dot(out)
-      if (!(t > 0)) continue
-      const hit = eye.add(ray.uniformScale(t)).sub(at)
-      const r = mark.radius * t
-      const x = hit.dot(right)
-      const y = hit.dot(up)
+      const local = camera.multiplyPoint(mark.at)
+      if (local.z >= 0) continue
+      const k = PANEL_AHEAD / -local.z
+      const x = local.x * k - corner.x
+      const y = local.y * k - corner.y
+      const r = mark.radius * k
       if (x < bounds.left - air - r || x > bounds.right + air + r) continue
-      if (y < bounds.top + air + r && y > bounds.bottom - air - r) count += mark.weight || 1
+      if (y < bounds.top + air + r && y > bounds.bottom - air - r) count++
     }
     return count
   }
 
-  /** All four corners of the open panel on the display. */
-  private inViewAt(at: vec3): boolean {
-    const out = this.eye().sub(at).normalize()
-    const right = vec3.up().cross(out).normalize()
-    const up = out.cross(right)
-    const b = this.panel.tallBounds
-    for (const x of [b.left, b.right]) {
-      for (const y of [b.bottom, b.top]) {
-        const corner = at.add(right.uniformScale(x)).add(up.uniformScale(y))
-        if (!this.inView(corner, PANEL_MARGIN_X, PANEL_MARGIN_Y)) return false
-      }
-    }
-    return true
-  }
-
-  private headRotation(): quat {
-    return this.camera.getSceneObject().getTransform().getWorldRotation()
-  }
-
   private ahead(): vec3 {
-    const back = this.headRotation().multiplyVec3(vec3.forward())
+    const back = this.camera.getSceneObject().getTransform().getWorldRotation().multiplyVec3(vec3.forward())
     return new vec3(-back.x, 0, -back.z).normalize()
   }
 
-  /** The place PANEL_AHEAD away at these angles (degrees) from the middle of a view. */
-  private viewSpot(angles: Angles, rotation: quat): vec3 {
-    const yaw = angles.yaw * MathUtils.DegToRad
-    const pitch = angles.pitch * MathUtils.DegToRad
-    const local = new vec3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch))
-    return this.eye().add(rotation.multiplyVec3(local).uniformScale(PANEL_AHEAD))
-  }
-
-  private anglesOf(at: vec3, rotation: quat): Angles {
-    const local = rotation.invert().multiplyVec3(at.sub(this.eye()).normalize())
-    return {
-      yaw: Math.atan2(local.x, -local.z) * MathUtils.RadToDeg,
-      pitch: Math.asin(MathUtils.clamp(local.y, -1, 1)) * MathUtils.RadToDeg,
-    }
-  }
-
-  /** The centre within 5 degrees sideways and 10 up or down, and less where the whole panel needs it. */
-  private clampAngles(angles: Angles, rotation: quat): Angles {
-    let yaw = MathUtils.clamp(angles.yaw, -PANEL_YAW, PANEL_YAW)
-    let pitch = MathUtils.clamp(angles.pitch, -PANEL_PITCH, PANEL_PITCH)
-    for (let i = 0; i < 30 && !this.inViewAt(this.viewSpot({yaw, pitch}, rotation)); i++) {
-      yaw *= 0.9
-      pitch *= 0.9
-    }
-    return {yaw, pitch}
-  }
-
-  /**
-   * Where the panel goes until the user gives it a place: covering as little as it can within the
-   * limits, near the middle and 12 degrees below eye level (higher while a spot is to be pinched).
-   */
-  private bestSpot(marks: Mark[], rotation: quat): {at: vec3; covers: number} {
-    const eye = this.eye()
-    const picking = this.state === "ready" || this.state === "relocating"
-    let best: {at: vec3; covers: number} | null = null
-    let bestCost = Infinity
-    for (let pitch = -PANEL_PITCH; pitch <= PANEL_PITCH; pitch += 1) {
-      for (let yaw = -PANEL_YAW; yaw <= PANEL_YAW; yaw += 2.5) {
-        const at = this.viewSpot({yaw, pitch}, rotation)
-        if (!this.inViewAt(at)) continue
-        const below = Math.asin(MathUtils.clamp((eye.y - at.y) / PANEL_AHEAD, -1, 1)) * MathUtils.RadToDeg
-        const height = picking ? (PANEL_PITCH - pitch) / 10 : Math.abs(below - PANEL_BELOW) / 45
-        const preference = Math.abs(yaw) / 5 + height
-        const covers = this.covered(at, marks, this.panel.openBounds)
-        const cost = covers * 100 + preference
-        if (cost < bestCost) {
-          best = {at, covers}
-          bestCost = cost
-        }
-      }
-    }
-    return best || {at: this.viewSpot({yaw: 0, pitch: 0}, rotation), covers: 0}
-  }
-
-  /** Chooses a place against the view as it is now: the user's own, or the best one. */
-  private placePanel(snap: boolean): void {
-    const rotation = this.headRotation()
-    this.placedRotation = rotation
-    this.panelTarget = this.userSpot
-      ? this.viewSpot(this.clampAngles(this.userSpot, rotation), rotation)
-      : this.bestSpot(this.allMarks(), rotation).at
-    if (snap) this.panel.root.getTransform().setWorldPosition(this.panelTarget)
-  }
-
-  /** Footprints and labels move under a panel the user has not placed: move off them, within that view. */
-  private keepClear(): void {
-    // Minimised, it stays where it is, so that it comes back in the same place.
-    if (!this.panelTarget || this.userSpot || this.panel.inUse() || this.panel.minimised) return
-    const marks = this.allMarks()
-    const covers = this.covered(this.panelTarget, marks, this.panel.openBounds)
-    if (covers === 0) return
-    const best = this.bestSpot(marks, this.placedRotation)
-    if (best.covers < covers) this.panelTarget = best.at
-  }
-
-  private turnedSincePlaced(): number {
-    const then = this.placedRotation.multiplyVec3(vec3.forward())
-    const now = this.headRotation().multiplyVec3(vec3.forward())
-    return Math.acos(MathUtils.clamp(then.dot(now), -1, 1)) * MathUtils.RadToDeg
-  }
-
-  /** Every frame: glide to the chosen place and face the viewer. It stays put for turns up to 15 degrees. */
-  private followPanel(): void {
-    const eye = this.eye()
-    if (!this.panelTarget) this.placePanel(true)
-    else if (this.turnedSincePlaced() > PANEL_TURN || Math.abs(eye.distance(this.panelTarget) - PANEL_AHEAD) > 30) this.placePanel(false)
+  /** Every frame: the panel's top-left corner sits just inside the top-left of the view, facing it. */
+  private pinPanel(): void {
+    if (!this.panel) return
+    const camera = this.camera.getSceneObject().getTransform()
+    const through = this.camera.screenSpaceToWorldSpace(new vec2(DISPLAY_LEFT, DISPLAY_TOP), PANEL_AHEAD)
+    const local = camera.getInvertedWorldTransform().multiplyPoint(through)
+    // The corner of the view on the flat PANEL_AHEAD deep, then 2 cm in from it.
+    const corner = local.uniformScale(PANEL_AHEAD / -local.z).add(new vec3(PANEL_INSET, -PANEL_INSET, 0))
     const t = this.panel.root.getTransform()
-    const at = vec3.lerp(t.getWorldPosition(), this.panelTarget!, Math.min(1, getDeltaTime() * 6))
-    t.setWorldPosition(at)
-    t.setWorldRotation(quat.lookAt(eye.sub(at).normalize(), vec3.up()))
-  }
-
-  // ---------------------------------------------------------------- dragging
-
-  /** Where the pinching hand points, on the flat of the panel. */
-  private dragPoint(interactor: Interactor): vec3 | null {
-    const from = interactor.startPoint
-    const to = interactor.endPoint
-    if (!from || !to) return null
-    const at = this.panel.root.getTransform().getWorldPosition()
-    const normal = this.eye().sub(at).normalize()
-    const ray = to.sub(from).normalize()
-    const along = at.sub(from).dot(normal) / ray.dot(normal)
-    return along > 0 ? from.add(ray.uniformScale(along)) : null
-  }
-
-  private startDrag(interactor: Interactor): void {
-    const point = this.dragPoint(interactor)
-    this.dragOffset = point ? this.panel.root.getTransform().getWorldPosition().sub(point) : vec3.zero()
-    this.placedRotation = this.headRotation()
-  }
-
-  private drag(interactor: Interactor): void {
-    const point = this.dragPoint(interactor)
-    if (!point) return
-    const rotation = this.headRotation()
-    this.userSpot = this.clampAngles(this.anglesOf(point.add(this.dragOffset), rotation), rotation)
-    this.placedRotation = rotation
-    this.panelTarget = this.viewSpot(this.userSpot, rotation)
-    const t = this.panel.root.getTransform()
-    t.setWorldPosition(this.panelTarget)
-    t.setWorldRotation(quat.lookAt(this.eye().sub(this.panelTarget).normalize(), vec3.up()))
+    t.setWorldPosition(camera.getWorldTransform().multiplyPoint(corner))
+    t.setWorldRotation(camera.getWorldRotation())
   }
 
   // ---------------------------------------------------------------- moved-away surfaces
@@ -974,7 +822,6 @@ export class Tiptoe extends BaseScriptComponent {
     if (this.route.kind === "none") this.say(LINE_NO_ROUTE)
     else this.say("")
     if (this.route.kind === "none") this.sound()
-    if (this.route.kind === "none") this.placePanel(false)
     console.log(`[Tiptoe] item ${item.h.toFixed(0)} cm up, ${this.age} months: ${this.route.kind} ${this.route.ids.join(">")}`)
   }
 
@@ -1058,7 +905,6 @@ export class Tiptoe extends BaseScriptComponent {
         this.replan(START_AFTER_CHANGE)
         return null
       }
-      this.placePanel(false)
     }
     if (this.nextStep >= this.steps.length) {
       this.walking = false
@@ -1130,7 +976,6 @@ export class Tiptoe extends BaseScriptComponent {
       dot.getTransform().setWorldRotation(quat.lookAt(eye.sub(at).normalize(), vec3.up()))
     }
     this.reach = {obj, material}
-    this.placePanel(false)
   }
 
   /** A badge for every climb whose arc has been drawn: its number, how far up, and the age's limit. */
@@ -1311,9 +1156,11 @@ export class Tiptoe extends BaseScriptComponent {
     const x = panel.x * k
     const y = panel.y * k
     const {right, top, bottom} = this.panel.bounds
-    const halfWidth = right * k
-    if (Math.abs(edge.x - x) >= halfWidth + 2 || edge.y >= y + top * k + 2 || edge.y <= y + bottom * k - 2) return null
-    return new vec2(edge.x < x ? x - halfWidth - 4 : x + halfWidth + 4, y)
+    const halfWidth = (right / 2) * k
+    const middle = x + halfWidth
+    if (Math.abs(edge.x - middle) >= halfWidth + 2 || edge.y >= y + top * k + 2 || edge.y <= y + bottom * k - 2) return null
+    // It is in a corner: the arrow goes just inside it.
+    return new vec2(x + right * k + 4, edge.y)
   }
 
   /** Arrow at the edge of view towards the point, with one tap from that direction. */
@@ -1354,7 +1201,6 @@ export class Tiptoe extends BaseScriptComponent {
       this.regroup()
       this.recheck()
       this.updateMap()
-      this.keepClear()
     }
 
     let offView = this.walk(now)
@@ -1371,8 +1217,6 @@ export class Tiptoe extends BaseScriptComponent {
     this.pointAt(offView, target)
     if (this.state === "looking") this.say(LINE_LOOK)
     else if (this.state === "ready") this.say(LINE_PINCH)
-    // It never moves under the user's hand.
-    if (!this.panel.inUse()) this.followPanel()
     this.panel.tick(getDeltaTime())
     this.pulse(now)
     const back = this.camera.getSceneObject().getTransform().getWorldRotation().multiplyVec3(vec3.forward())
@@ -1386,13 +1230,8 @@ export class Tiptoe extends BaseScriptComponent {
   // ---------------------------------------------------------------- text
 
   private say(text: string): void {
-    const news = this.panel.status !== text
-    if (news) this.panel.say(text)
+    if (this.panel.status !== text) this.panel.say(text)
     this.panel.root.enabled = text.length > 0 || this.panel.controls
-    // A new answer should be readable: a panel the user has not placed comes fully back into view.
-    if (news && text && !this.userSpot && this.panelTarget && !this.panel.minimised && !this.inViewAt(this.panelTarget)) {
-      this.placePanel(false)
-    }
   }
 
   /** A gentle breath in the ring's light; it never changes size. Steady while aimed at. */

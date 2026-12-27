@@ -8,15 +8,15 @@ import * as m from "./MapDriver"
 
 /**
  * Map 3: a change of age updates every "hands reach" height within 2 s and the map follows the step
- * rule; the age control covers no footprint or arc, stays put for a small turn and glides back after
- * a turn of more than 15 degrees. No surface in either room differs by age: the 48 cm step is a unit test.
+ * rule; the whole panel stays in view. No surface in either room differs by age at 18 to 36 months:
+ * the 48 cm step is a unit test.
  */
 @component
 export class MapAgeScenario extends Scenario {
   async run(): Promise<void> {
     const room = await m.mapDrawn()
     await sleep(3000)
-    expect(d.lens().panelCovers(), "covered at 18 months").toBe(0)
+    expect(d.lens().panelInView(), "in view at 18 months").toBe(true)
     for (const age of [24, 36, 18] as const) {
       const before = getTime()
       await d.pickAge(age)
@@ -36,34 +36,8 @@ export class MapAgeScenario extends Scenario {
         expect(n.label.text).toBe(reachLine(Math.round(s.h + RULES[age].reach)))
       }
       await sleep(1000)
-      expect(d.lens().panelCovers(), "covered at " + age + " months").toBe(0)
+      expect(d.lens().panelInView(), "in view at " + age + " months").toBe(true)
     }
 
-    const camera = d.cameraObject().getTransform()
-    const off = () => {
-      const to = d.lens().panelPosition.sub(camera.getWorldPosition())
-      const back = camera.getWorldRotation().multiplyVec3(vec3.forward())
-      const a = new vec3(to.x, 0, to.z).normalize()
-      const b = new vec3(-back.x, 0, -back.z).normalize()
-      return Math.acos(Math.min(1, a.dot(b))) * MathUtils.RadToDeg
-    }
-    const below = () => {
-      const to = d.lens().panelPosition.sub(camera.getWorldPosition())
-      return Math.atan2(-to.y, Math.hypot(to.x, to.z)) * MathUtils.RadToDeg
-    }
-    await m.turning(async (turn) => {
-      turn(0, -15)
-      await sleep(1200)
-      const stood = d.lens().panelPosition
-      turn(10, -15)
-      await sleep(1200)
-      expect(d.lens().panelPosition.distance(stood) < 1, "stays put for a 10 degree turn").toBe(true)
-      turn(30, -15)
-      await sleep(1500)
-      expect(d.lens().panelPosition.distance(stood) > 20, "follows a 30 degree turn").toBe(true)
-      expect(off() < 4, "back in front, off by " + off().toFixed(0)).toBe(true)
-      expect(d.lens().panelCovers(), "covered after gliding").toBe(0)
-      print(`[Tiptoe map] control ${below().toFixed(0)} degrees below eye level after gliding`)
-    })
   }
 }

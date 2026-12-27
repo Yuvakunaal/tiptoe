@@ -68,7 +68,7 @@ export class MapLevelsScenario extends Scenario {
         const label = n.label.getSceneObject().getTransform().getWorldPosition()
         const above = label.y - (d.lens().floorHeight! + s.h)
         expect(above > 19 && above < 25, "label " + above.toFixed(0) + " cm above the surface").toBe(true)
-        expect(d.lens().panelCovers(), "something behind the control while looking at #" + n.id).toBe(0)
+        expect(d.lens().panelInView(), "the whole panel in view while looking at #" + n.id).toBe(true)
         expect(n.label.text).toBe(reachLine(Math.round(s.h + RULES[24].reach)))
         // A small movement of the head keeps it.
         lookAt(n.foot.add(new vec3(3, 0, 0)))

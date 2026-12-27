@@ -192,12 +192,12 @@ export async function pickAge(age: 12 | 18 | 24 | 36): Promise<void> {
   await new Finger().trigger(await control("Age" + age))
 }
 
-/** The panel is whole on the display, its text inside its padding, and nothing is behind it. */
+/** The panel is whole on the display and its text inside its padding; behind the gear there is nothing. */
 export async function panelClear(when: string): Promise<void> {
   await sleep(1000)
   expect(lens().panelInView(), when + ": the whole panel on the display").toBe(true)
   expect(lens().panelTextOverflow() <= 0, when + ": text past the padding by " + lens().panelTextOverflow()).toBe(true)
-  expect(lens().panelCovers(), when + ": behind the panel").toBe(0)
+  if (lens().panelMinimised) expect(lens().panelCovers(), when + ": behind the gear").toBe(0)
 }
 
 /** For screenshot runs: LEAF draws its result over the top of the view, where the panel can be. */

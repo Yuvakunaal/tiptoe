@@ -1,7 +1,7 @@
 // Run from the repo root: node --test tests/route.test.ts
 import {test} from "node:test"
 import assert from "node:assert/strict"
-import {findRoute, planSteps, nearest, walkEnd, climbEdge, outlineHolding, climbMap, climbSteps, floorTree, smoothOutline, stepRises, upLine, RULES} from "../Assets/Scripts/RouteLogic.ts"
+import {findRoute, planSteps, nearest, walkEnd, climbEdge, outlineHolding, climbMap, climbSteps, floorTree, smoothOutline, stepRises, upLine, nothingLine, RULES} from "../Assets/Scripts/RouteLogic.ts"
 import type {Age, Item, Reached, Top} from "../Assets/Scripts/RouteLogic.ts"
 import {Grid, floorOf, keepRecent} from "../Assets/Scripts/Surfaces.ts"
 
@@ -378,4 +378,10 @@ test("steps are numbered from the floor, each with its rise and the age's limit"
   // A step down is not a rise.
   assert.equal(stepRises([50, 37], 24)[1].up, 0)
   assert.equal(upLine(42, 45), "up 42 cm (limit 45)")
+})
+
+test("nothing to climb: the line gives that age's reach from the floor", () => {
+  for (const [age, cm] of [[12, 87], [18, 95], [24, 101], [36, 112]] as [Age, number][]) {
+    assert.equal(nothingLine(age).split("\n").join(" "), `Nothing to climb. Hands still reach ${cm} cm from the floor`)
+  }
 })

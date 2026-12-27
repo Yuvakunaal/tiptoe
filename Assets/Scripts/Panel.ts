@@ -1,8 +1,7 @@
-// The one panel: a status line, four age pills and a button, built from UI Kit components. It can be
-// dragged by its top bar or empty background, and minimised to a gear with the answer under it.
+// The one panel: a status, four age pills and a button, built from UI Kit components. It can be
+// minimised to a gear with the short answer under it. Its origin is its top-left corner.
 // Sizes are cm at 100 cm from the eye. Black is transparent on this display, so nothing is black.
 import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
-import {Interactor, InteractorInputType} from "InteractionKit.lspkg/Core/Interactor/Interactor"
 import {Button} from "UIKit.lspkg/Scripts/Components/Button/Button"
 import {addContentToElement} from "UIKit.lspkg/Scripts/Components/Content/ElementContentFactory"
 import {RoundedRectangle} from "UIKit.lspkg/Scripts/Visuals/RoundedRectangle/RoundedRectangle"
@@ -11,24 +10,20 @@ import {AGES, Age} from "./RouteLogic"
 import * as Shapes from "./Shapes"
 
 const PAD = 2
-export const PILL_WIDTH = 7.25
-export const PILL_HEIGHT = 4.5
-const PILL_GAP = 1
-export const PANEL_WIDTH = 4 * PILL_WIDTH + 3 * PILL_GAP + 2 * PAD
-/** The status area: one line, or a line and a smaller one. It is never shorter than the minus button. */
-const ONE_LINE = 2.2
-const TWO_LINES = 4.4
+export const PILL_WIDTH = 7
+export const PILL_HEIGHT = 4
+const GAP = 1
+export const PANEL_WIDTH = 2 * PILL_WIDTH + GAP + 2 * PAD
 const MINUS = 3
 const GEAR = 5
-const BUTTON_HEIGHT = 4.5
-/** The pills' row is the panel's origin, so the controls stay put when the text changes. */
-const BUTTON_Y = -(PILL_HEIGHT / 2 + PAD + BUTTON_HEIGHT / 2)
-/** Half the room for the status, between the minus button and its mirror. */
-const TEXT_HALF = PANEL_WIDTH / 2 - PAD - MINUS - 0.5
-/** A first line about 2 cm tall, and a smaller second one. */
-const FIRST_SIZE = 100
-const SECOND_SIZE = 76
-const SMALL_SIZE = 60
+/** Height of one line of status (cm), and the most lines there are. */
+const LINE_HEIGHT = 1.6
+const MAX_LINES = 3
+/** The status stands beside the minus button, from here to 1 cm short of the right edge. */
+const TEXT_LEFT = PAD + MINUS + 0.5
+const TEXT_RIGHT = PANEL_WIDTH - 1
+const TEXT_SIZE = 66
+const SMALL_SIZE = 56
 const RADIUS = 2.5
 const SHRINK_SECONDS = 0.25
 
@@ -95,9 +90,14 @@ export type Bounds = {left: number; right: number; top: number; bottom: number}
 export type PanelHandlers = {
   onAge: (age: Age) => void
   onAction: () => void
-  onDragStart: (interactor: Interactor) => void
-  onDrag: (interactor: Interactor) => void
-  onDragEnd: () => void
+}
+
+/** The answer in as few words as it takes, for under the gear. */
+export function shortAnswer(text: string): string {
+  const words = text.split("\n")
+  if (text.indexOf("Nothing to climb") === 0) return "Nothing to climb"
+  if (text.indexOf("No route") === 0) return words[0]
+  return words.join(" ")
 }
 
 export class Panel {
@@ -106,14 +106,12 @@ export class Panel {
   private mini: SceneObject
   private backing: RoundedRectangle
   private backingObject: SceneObject
-  private bar: SceneObject
-  private barShape: BoxShape
-  private handle: SceneObject
+  private blocker: SceneObject
+  private blockerShape: BoxShape
   private minus: SceneObject
   private gear: SceneObject
   private answer: Text
-  private first: Text
-  private second: Text
+  private statusText: Text
   private pills = new Map<Age, {obj: SceneObject; button: Button}>()
   private action: SceneObject
   private hasControls = false
@@ -121,9 +119,8 @@ export class Panel {
   /** 0 open, 1 minimised. */
   private shrunk = 0
   private shown = ""
-  dragging = false
 
-  constructor(parent: SceneObject, private flat: Material, age: Age, private handlers: PanelHandlers, actionText: string) {
+  constructor(parent: SceneObject, private flat: Material, age: Age, handlers: PanelHandlers, actionText: string) {
     this.root = Shapes.child(parent, "Panel")
     this.full = Shapes.child(this.root, "Full")
     this.mini = Shapes.child(this.root, "Mini")
@@ -135,29 +132,24 @@ export class Panel {
     this.backing.backgroundColor = BACKING
     this.backing.initialize()
     ;(back.getComponent("Component.RenderMeshVisual") as RenderMeshVisual).renderOrder = 40
-    this.buildBar()
+    this.buildBlocker()
 
-    this.handle = Shapes.child(this.full, "Handle")
-    this.addIcon(this.handle, [roundedBar(9, 0.6)], 0.75)
-
-    this.first = Shapes.label(this.full, "Status", "", FIRST_SIZE, vec3.zero())
-    this.second = Shapes.label(this.full, "StatusMore", "", SECOND_SIZE, vec3.zero())
+    this.statusText = Shapes.label(this.full, "Status", "", TEXT_SIZE, vec3.zero())
     this.answer = Shapes.label(this.mini, "Answer", "", SMALL_SIZE, vec3.zero())
-    for (const text of [this.first, this.second, this.answer]) {
+    for (const text of [this.statusText, this.answer]) {
       text.textFill.color = LIGHT
       text.renderOrder = 50
     }
 
     AGES.forEach((a, i) => {
-      const x = (i - (AGES.length - 1) / 2) * (PILL_WIDTH + PILL_GAP)
-      const obj = Shapes.child(this.full, "Age" + a, new vec3(x, 0, 0.1))
-      const button = makeButton(obj, new vec3(PILL_WIDTH, PILL_HEIGHT, 1), a + " mo", 76)
+      const obj = Shapes.child(this.full, "Age" + a)
+      const button = makeButton(obj, new vec3(PILL_WIDTH, PILL_HEIGHT, 1), a + " mo", 72)
       button.onTriggerUp.add(() => handlers.onAge(a))
       this.pills.set(a, {obj, button})
     })
 
-    this.action = Shapes.child(this.full, "CheckButton", new vec3(0, BUTTON_Y, 0.1))
-    makeButton(this.action, new vec3(PANEL_WIDTH - 2 * PAD, BUTTON_HEIGHT, 1), actionText, 86).onTriggerUp.add(() =>
+    this.action = Shapes.child(this.full, "CheckButton")
+    makeButton(this.action, new vec3(PANEL_WIDTH - 2 * PAD, PILL_HEIGHT, 1), actionText, 72).onTriggerUp.add(() =>
       handlers.onAction()
     )
 
@@ -165,7 +157,7 @@ export class Panel {
     makeButton(this.minus, new vec3(MINUS, MINUS, 1), "", 0).onTriggerUp.add(() => (this.small = true))
     this.addIcon(Shapes.child(this.minus, "Icon", new vec3(0, 0, 0.8)), [rectPoly(1.7, 0.4)], 1)
 
-    this.gear = Shapes.child(this.mini, "Gear")
+    this.gear = Shapes.child(this.mini, "Gear", new vec3(GEAR / 2, -GEAR / 2, 0.1))
     makeButton(this.gear, new vec3(GEAR, GEAR, 1), "", 0).onTriggerUp.add(() => this.restore())
     this.addIcon(Shapes.child(this.gear, "Icon", new vec3(0, 0, 0.8)), gearPolys(1.7), 1)
     this.mini.enabled = false
@@ -189,14 +181,11 @@ export class Panel {
     return this.small
   }
 
-  /** One or two lines, split at a line break. */
+  /** Up to three lines, split at line breaks. */
   say(text: string): void {
     this.shown = text
-    const lines = text.split("\n")
-    this.first.text = lines[0]
-    this.second.text = lines[1] || ""
-    this.second.getSceneObject().enabled = lines.length > 1
-    this.answer.text = lines.join(" ")
+    this.statusText.text = text
+    this.answer.text = shortAnswer(text)
     this.layout()
   }
 
@@ -224,6 +213,8 @@ export class Panel {
 
   /** Shrinks into the gear, or grows back out of it. */
   tick(dt: number): void {
+    // The text's width is known a frame after it changes.
+    if (this.small) this.placeAnswer()
     const goal = this.small ? 1 : 0
     if (this.shrunk === goal) return
     const step = dt / SHRINK_SECONDS
@@ -231,75 +222,46 @@ export class Panel {
     this.placeShrink()
   }
 
-  /** The open panel. */
-  get openBounds(): Bounds {
-    const half = PANEL_WIDTH / 2
-    const top = !this.hasControls ? ONE_LINE / 2 + PAD : PILL_HEIGHT / 2 + PAD + this.block + PAD
-    const bottom = this.hasControls ? BUTTON_Y - BUTTON_HEIGHT / 2 - PAD : -top
-    return {left: -half, right: half, top, bottom}
-  }
-
-  /** The open panel at its tallest, with two lines of status: what placing it must allow for. */
-  get tallBounds(): Bounds {
-    const b = this.openBounds
-    return this.hasControls ? {...b, top: PILL_HEIGHT / 2 + PAD + TWO_LINES + PAD} : b
-  }
-
-  /** What is on show now. */
+  /** What is on show now, from the top-left corner. */
   get bounds(): Bounds {
-    if (!this.small) return this.openBounds
-    const y = this.gearY
-    const half = Math.max(GEAR / 2, this.answer.text ? textHalfWidth(this.answer) : 0)
-    return {left: -half, right: half, top: y + GEAR / 2, bottom: y - GEAR / 2 - 2}
-  }
-
-  /** A button, the bar or the gear is aimed at or held. */
-  inUse(): boolean {
-    if (this.dragging) return true
-    if (!this.hasControls) return false
-    const all = [this.action, this.minus, this.gear, this.bar]
-    this.pills.forEach((p) => all.push(p.obj))
-    return all.some((obj) => {
-      if (!obj.isEnabledInHierarchy) return false
-      const i = obj.getComponent(Interactable.getTypeName()) as Interactable
-      return i.hoveringInteractor !== InteractorInputType.None || i.triggeringInteractor !== InteractorInputType.None
-    })
-  }
-
-  /** How far the widest status reaches past the room for it (cm); 0 or less fits. */
-  textOverflow(): number {
-    const texts = [this.first, this.second].filter((t) => t.getSceneObject().enabled && t.text)
-    return texts.length ? Math.max(...texts.map((t) => textHalfWidth(t) - TEXT_HALF)) : 0
-  }
-
-  private get block(): number {
-    const lines = !this.shown ? 0 : this.shown.indexOf("\n") < 0 ? ONE_LINE : TWO_LINES
-    return Math.max(MINUS, lines)
-  }
-
-  /** The gear sits at the top middle of where the panel was. */
-  private get gearY(): number {
-    return this.openBounds.top - GEAR / 2
-  }
-
-  private buildBar(): void {
-    this.bar = Shapes.child(this.full, "PanelBar")
-    const collider = this.bar.createComponent("Physics.ColliderComponent") as ColliderComponent
-    this.barShape = Shape.createBoxShape()
-    collider.shape = this.barShape
-    const interactable = this.bar.createComponent(Interactable.getTypeName()) as Interactable
-    interactable.onDragStart.add((e) => {
-      this.dragging = true
-      this.handlers.onDragStart(e.interactor)
-    })
-    interactable.onDragUpdate.add((e) => this.dragging && this.handlers.onDrag(e.interactor))
-    const end = () => {
-      if (!this.dragging) return
-      this.dragging = false
-      this.handlers.onDragEnd()
+    if (this.small) {
+      const width = this.answer.text ? 2 * textHalfWidth(this.answer) : 0
+      return {left: 0, right: Math.max(GEAR, width), top: 0, bottom: -GEAR - 2}
     }
-    interactable.onDragEnd.add(end)
-    interactable.onTriggerCanceled.add(end)
+    return {left: 0, right: PANEL_WIDTH, top: 0, bottom: -this.height}
+  }
+
+  /** How far the status reaches past the room for it (cm); 0 or less fits. */
+  textOverflow(): number {
+    if (!this.shown) return 0
+    const lines = this.shown.split("\n").length
+    const across = textHalfWidth(this.statusText) - this.textWidth / 2
+    return Math.max(across, (lines - MAX_LINES) * LINE_HEIGHT)
+  }
+
+  private get textWidth(): number {
+    return TEXT_RIGHT - (this.hasControls ? TEXT_LEFT : 1)
+  }
+
+  /** The row beside the minus button: as tall as the status needs, and never less than the button. */
+  private get block(): number {
+    const lines = this.shown ? this.shown.split("\n").length : 0
+    return Math.max(MINUS, lines * LINE_HEIGHT)
+  }
+
+  private get height(): number {
+    if (!this.hasControls) return this.block + 2 * PAD
+    // Padding, status, two rows of pills and the button, a gap between each.
+    return PAD + this.block + 3 * (GAP + PILL_HEIGHT) + PAD
+  }
+
+  private buildBlocker(): void {
+    // A pinch on the panel's background is not a pinch on the room behind it.
+    this.blocker = Shapes.child(this.full, "Blocker")
+    const collider = this.blocker.createComponent("Physics.ColliderComponent") as ColliderComponent
+    this.blockerShape = Shape.createBoxShape()
+    collider.shape = this.blockerShape
+    this.blocker.createComponent(Interactable.getTypeName())
   }
 
   private addIcon(parent: SceneObject, polys: Shapes.Poly[], alpha: number): void {
@@ -309,36 +271,42 @@ export class Panel {
   }
 
   private layout(): void {
-    const {top, bottom} = this.openBounds
-    this.backing.size = new vec2(PANEL_WIDTH, top - bottom)
-    this.backingObject.getTransform().setLocalPosition(new vec3(0, (top + bottom) / 2, -0.6))
-    // Behind the buttons, so that a press on one never starts a drag.
-    this.bar.getTransform().setLocalPosition(new vec3(0, (top + bottom) / 2, -1.2))
-    this.barShape.size = new vec3(PANEL_WIDTH, top - bottom, 0.6)
-    this.bar.enabled = this.hasControls
-    this.handle.enabled = this.hasControls
-    this.handle.getTransform().setLocalPosition(new vec3(0, top - PAD / 2, 0.3))
+    const height = this.height
+    const middle = new vec3(PANEL_WIDTH / 2, -height / 2, 0)
+    this.backing.size = new vec2(PANEL_WIDTH, height)
+    this.backingObject.getTransform().setLocalPosition(middle.add(new vec3(0, 0, -0.6)))
+    // Behind the buttons.
+    this.blocker.getTransform().setLocalPosition(middle.add(new vec3(0, 0, -1.2)))
+    this.blockerShape.size = new vec3(PANEL_WIDTH, height, 0.6)
+    const place = (obj: SceneObject, x: number, y: number, z: number = 0.1) =>
+      obj.getTransform().setLocalPosition(new vec3(x, y, z))
     this.minus.enabled = this.hasControls
-    this.minus.getTransform().setLocalPosition(new vec3(-PANEL_WIDTH / 2 + PAD + MINUS / 2, top - PAD - MINUS / 2, 0.1))
-    const textTop = this.hasControls ? top - PAD : ONE_LINE / 2
-    const two = this.shown.indexOf("\n") >= 0
-    // One line sits level with the minus button.
-    const firstY = two ? textTop - ONE_LINE / 2 : textTop - (this.hasControls ? MINUS : ONE_LINE) / 2
-    this.first.getSceneObject().getTransform().setLocalPosition(new vec3(0, firstY, 0.3))
-    this.second.getSceneObject().getTransform().setLocalPosition(new vec3(0, textTop - TWO_LINES + 0.8, 0.3))
-    this.pills.forEach((p) => (p.obj.enabled = this.hasControls))
+    place(this.minus, PAD + MINUS / 2, -PAD - MINUS / 2)
+    const textX = this.hasControls ? (TEXT_LEFT + TEXT_RIGHT) / 2 : PANEL_WIDTH / 2
+    place(this.statusText.getSceneObject(), textX, -PAD - this.block / 2, 0.3)
+    const rows = -PAD - this.block - GAP - PILL_HEIGHT / 2
+    AGES.forEach((a, i) => {
+      const obj = this.pills.get(a)!.obj
+      obj.enabled = this.hasControls
+      const column = i % 2
+      place(obj, PAD + PILL_WIDTH / 2 + column * (PILL_WIDTH + GAP), rows - Math.floor(i / 2) * (PILL_HEIGHT + GAP))
+    })
     this.action.enabled = this.hasControls
-    this.gear.getTransform().setLocalPosition(new vec3(0, this.gearY, 0.1))
-    this.answer.getSceneObject().getTransform().setLocalPosition(new vec3(0, this.gearY - GEAR / 2 - 1.2, 0.3))
+    place(this.action, PANEL_WIDTH / 2, rows - 2 * (PILL_HEIGHT + GAP))
+    this.placeAnswer()
     this.placeShrink()
+  }
+
+  /** Under the gear, its left edge level with the gear's. */
+  private placeAnswer(): void {
+    const half = this.answer.text ? textHalfWidth(this.answer) : 0
+    this.answer.getSceneObject().getTransform().setLocalPosition(new vec3(half, -GEAR - 1.2, 0.3))
   }
 
   private placeShrink(): void {
     const k = this.shrunk * this.shrunk * (3 - 2 * this.shrunk)
-    const open = Math.max(0.001, 1 - k)
-    const full = this.full.getTransform()
-    full.setLocalScale(vec3.one().uniformScale(open))
-    full.setLocalPosition(new vec3(0, this.gearY * k, 0))
+    // Scaling about the origin draws it into its top-left corner.
+    this.full.getTransform().setLocalScale(vec3.one().uniformScale(Math.max(0.001, 1 - k)))
     this.full.enabled = this.shrunk < 1
     this.mini.enabled = this.shrunk > 0
     this.gear.getTransform().setLocalScale(vec3.one().uniformScale(Math.max(0.001, k)))
@@ -354,16 +322,6 @@ function textHalfWidth(text: Text): number {
 function rectPoly(w: number, h: number): Shapes.Poly {
   const at = (x: number, y: number) => new vec3(x, y, 0)
   return {points: [at(-w / 2, -h / 2), at(w / 2, -h / 2), at(w / 2, h / 2), at(-w / 2, h / 2)]}
-}
-
-function roundedBar(w: number, h: number): Shapes.Poly {
-  const points: vec3[] = []
-  for (let i = 0; i <= 16; i++) {
-    const a = (i / 16) * Math.PI * 2 - Math.PI / 2
-    const x = Math.cos(a) * (h / 2) + (Math.cos(a) >= 0 ? 1 : -1) * (w / 2 - h / 2)
-    points.push(new vec3(x, Math.sin(a) * (h / 2), 0))
-  }
-  return {points}
 }
 
 /** A cog: a ring with eight square teeth. */
