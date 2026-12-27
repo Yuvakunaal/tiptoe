@@ -40,6 +40,11 @@ export class MapLevelsScenario extends Scenario {
     const levels = nodes.map((n) => n.level).filter((l, i, a) => a.indexOf(l) === i)
     print("[Tiptoe map] " + room.name + " levels " + levels.join(",") + ": " + m.describe())
     expect(levels.join(), "two levels").toBe("1,2")
+    const all = d.lens().mapSurfaces()
+    print(
+      "[Tiptoe map] starts after the change: " +
+        nodes.map((n) => `#${n.id} L${n.level} ${Math.round(all.find((s) => s.id === n.id)!.h)}cm ${(n.start - changed).toFixed(2)}s`).join(", ")
+    )
     const starts = (level: number) => nodes.filter((n) => n.level === level).map((n) => n.start)
     expect(Math.min(...starts(2)) - Math.max(...starts(1)) >= 0.5, "level 2 after level 1").toBe(true)
     for (const n of nodes) {
@@ -59,7 +64,7 @@ export class MapLevelsScenario extends Scenario {
         const n = shown[0]
         // The surface looked at, or one so close to it in the view that the label need not move.
         expect(m.offView(n.foot) <= 4, "label " + m.offView(n.foot).toFixed(1) + " degrees from the middle").toBe(true)
-        const s = d.lens().surfaceList().find((k) => k.id === n.id)!
+        const s = d.lens().mapSurfaces().find((k) => k.id === n.id)!
         const label = n.label.getSceneObject().getTransform().getWorldPosition()
         const above = label.y - (d.lens().floorHeight! + s.h)
         expect(above > 19 && above < 25, "label " + above.toFixed(0) + " cm above the surface").toBe(true)

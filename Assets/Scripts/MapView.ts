@@ -53,6 +53,9 @@ export type Node = {
   tintMaterial: Material
   rimMaterial: Material
   dimmed: boolean
+  /** The arc's two ends and the heights they were drawn at (cm above the floor). */
+  takeOff: Step
+  landing: Step
 }
 
 type TreePrint = {obj: SceneObject; from: number; walked: number}
@@ -127,6 +130,7 @@ export class MapView {
       const surface = surfaceOf(r.id)
       const old = this.nodes.get(r.id)
       if (old) {
+        this.settle(old, surface, r.from ? surfaceOf(r.from) : null, floorY, eye)
         this.shapeTint(old, surface, floorY)
         continue
       }
@@ -137,14 +141,15 @@ export class MapView {
       node.animUntil = at + (r.level === highest ? LAST_ANIMATES : LEVEL_GAP)
       this.nodes.set(r.id, node)
     }
-    this.growTrunk(map, surfaceOf, floorY, start, time)
+    this.growTrunk(floorY, start, time)
   }
 
   /** Redraws the floor tree where it changed. */
-  private growTrunk(map: Reached[], surfaceOf: (id: number) => Top, floorY: number, start: {x: number; z: number}, time: number): void {
-    const ends = map
-      .filter((r) => r.level === 1)
-      .map((r) => climbSteps(surfaceOf(r.id), null, start).filter((s) => s.on === 0).pop()!)
+  private growTrunk(floorY: number, start: {x: number; z: number}, time: number): void {
+    // Each branch ends where its arc starts. The arc stays as built while its surface fills in,
+    // so the end is taken from the arc and not from the surface's shape now.
+    const ends: {x: number; z: number}[] = []
+    this.nodes.forEach((node) => node.level === 1 && ends.push(node.climb.path(0)))
     const wanted = new Set<string>()
     for (const step of floorTree(start, ends)) {
       const key = [step.x, step.z, step.headingX * 10, step.headingZ * 10].map((n) => Math.round(n / 3)).join()
@@ -234,10 +239,9 @@ export class MapView {
 
     // A first climb starts where its branch of the tree ends.
     const takeOff = from ? steps[first - 1] : {...steps[first - 1], side: 0}
-    const climb = Draw.buildClimb(root, "MapClimb", this.flat, takeOff, steps[first], surface, floorY, eye)
+    const landing = steps[first]
+    const climb = this.arc(root, takeOff, landing, surface, floorY, eye)
     climb.obj.enabled = false
-    // Many edges are in view at once on the map: the hands are drawn smaller than in the check.
-    climb.obj.children.forEach((c) => c.name === "ClimbHand" && c.getTransform().setLocalScale(vec3.one().uniformScale(0.7)))
 
     const tint = Shapes.child(root, "Tint")
     tint.createComponent("Component.RenderMeshVisual")
@@ -249,6 +253,8 @@ export class MapView {
     const foot = new vec3(middle.x, floorY + surface.h + 1, middle.z)
 
     const label = Shapes.label(root, "ReachLabel", reachLine(Math.round(surface.h + height)), LABEL_SIZE, vec3.zero())
+    // Arcs and outlines of surfaces behind it would otherwise run through the words.
+    label.renderOrder = 30
     label.getSceneObject().enabled = false
 
     const node: Node = {
@@ -269,9 +275,37 @@ export class MapView {
       tintMaterial,
       rimMaterial,
       dimmed: false,
+      takeOff,
+      landing,
     }
     this.shapeTint(node, surface, floorY)
     return node
+  }
+
+  private arc(root: SceneObject, takeOff: Step, landing: Step, surface: Top, floorY: number, eye: vec3): Draw.Climb {
+    const climb = Draw.buildClimb(root, "MapClimb", this.flat, takeOff, landing, surface, floorY, eye)
+    // Many edges are in view at once on the map: the hands are drawn smaller than in the check.
+    climb.obj.children.forEach((c) => c.name === "ClimbHand" && c.getTransform().setLocalScale(vec3.one().uniformScale(0.7)))
+    return climb
+  }
+
+  /**
+   * A surface's measured height settles as the scan fills in. An arc and footprints drawn at the old
+   * height are moved to the new one, or the arc would stand too high over the surface.
+   */
+  private settle(node: Node, surface: Top, from: Top | null, floorY: number, eye: vec3): void {
+    const off = Math.max(Math.abs(surface.h - node.landing.h), from ? Math.abs(from.h - node.takeOff.h) : 0)
+    if (off < 1) return
+    node.landing = {...node.landing, h: surface.h}
+    if (from) node.takeOff = {...node.takeOff, h: from.h}
+    for (const p of node.prints) {
+      p.step = {...p.step, h: p.step.on === node.id ? surface.h : from ? from.h : p.step.h}
+      p.obj.getTransform().setWorldPosition(Draw.pointFor(p.step, floorY))
+    }
+    const shown = node.climb.obj.enabled
+    node.climb.obj.destroy()
+    node.climb = this.arc(node.root, node.takeOff, node.landing, surface, floorY, eye)
+    node.climb.obj.enabled = shown
   }
 
   private shapeTint(node: Node, surface: Top, floorY: number): void {

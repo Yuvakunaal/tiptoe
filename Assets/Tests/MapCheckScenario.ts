@@ -26,7 +26,9 @@ export class MapCheckScenario extends Scenario {
     await d.checkMode(finger)
     await sleep(800)
     expect(lens.mapNodes().length, "the map hides").toBe(0)
-    expect(findSceneObjectByName("ClimbMap")!.getChildrenCount()).toBe(0)
+    // Only the floor tree's holder stays, and it is empty.
+    expect(findSceneObjectByName("ClimbMap")!.children.filter((o) => o.name !== "Trunk").length).toBe(0)
+    expect(findSceneObjectByName("Trunk")!.getChildrenCount(), "no floor footprints of the map left").toBe(0)
     expect(lens.lineText).toBe(LINE_PINCH)
     expect(lens.sliderVisible, "age control still there").toBe(true)
 

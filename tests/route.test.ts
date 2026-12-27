@@ -342,3 +342,12 @@ test("map: a surface outline is one smooth convex ring", () => {
     assert.ok(a.x >= 0 && a.x <= 80 && a.z >= 0 && a.z <= 40)
   })
 })
+
+test("anything less than 10 cm above the floor counts as floor, not a climb", () => {
+  const low = top(1, 9.9, 60, 0, 40, 40)
+  const step = top(2, 10, 60, 100, 40, 40)
+  assert.deepEqual(climbMap([low, step], 36, START).map((r) => r.id), [2])
+  // It is not climbed by a route either, and lifts no one's reach.
+  assert.equal(findRoute([low], {x: 80, z: 20, h: 118}, 36, START).kind, "none")
+  assert.equal(findRoute([step], {x: 80, z: 120, h: 118}, 36, START).kind, "climb")
+})

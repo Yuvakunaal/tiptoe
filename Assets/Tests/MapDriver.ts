@@ -52,13 +52,13 @@ export function drawn(node: Node): boolean {
 
 /** What the route rules give for the surfaces seen now. */
 export function expected(): Reached[] {
-  const tops = d.lens().surfaceList()
+  const tops = d.lens().mapSurfaces()
   const eye = d.cameraObject().getTransform().getWorldPosition()
   return climbMap(tops, d.lens().currentAge, {x: eye.x, z: eye.z}, d.lens().mapNodes().map((n) => ({id: n.id, level: n.level, from: n.from})))
 }
 
 export function describe(): string {
-  const tops = d.lens().surfaceList()
+  const tops = d.lens().mapSurfaces()
   return d
     .lens()
     .mapNodes()

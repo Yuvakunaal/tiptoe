@@ -31,7 +31,7 @@ export class MapAgeScenario extends Scenario {
       expect(ids(nodes), "the map follows the step rule at " + age).toBe(ids(m.expected()))
       // Every "hands reach" height is the new one.
       for (const n of nodes) {
-        const s = d.lens().surfaceList().find((k) => k.id === n.id)!
+        const s = d.lens().mapSurfaces().find((k) => k.id === n.id)!
         expect(n.start >= before, "drawn again").toBe(true)
         expect(n.label.text).toBe(reachLine(Math.round(s.h + RULES[age].reach)))
       }

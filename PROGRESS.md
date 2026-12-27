@@ -1,5 +1,22 @@
 # Tiptoe progress (2026-12-27)
 
+## Climb map simplify (2026-12-27)
+
+34 unit tests pass.
+
+| Scenario | Colorful Home | Sunlit Room |
+|---|---|---|
+| m1_map, m3_age, m4_move, m5_check, m6_hold | pass | pass |
+| m2_levels | pass | **flaky: passed once, failed once** |
+| c0, c2 (both), c3, c4 (both), c5, video_spot (Check an item) | pass | pass |
+
+- m2_levels in Sunlit: a 39 cm patch was first scanned 2 s after the age change, so it lit 1.4 s after level 2. The test expects every level 1 surface before level 2. Not fixed; test unchanged.
+- After the last arc change (arcs move when a surface height settles), only Sunlit m1 to m6 were re-run. Colorful Home tests and the Sunlit Check an item tests ran before it (Check an item does not use that code).
+- Sunlit screenshots show 4 surfaces at 18 months and 3 at 36: they are separate launches, and the small speaker-top patch was not scanned in the second. On one scan, both ages reach the same surfaces (unit test added).
+- m5_check failed once in Sunlit on the same speaker patch, then passed unchanged.
+- Seen in screenshots: floor footprints behind furniture look to be on it (the display hides nothing behind real objects).
+- colorful-18 and colorful-step-moved were taken before the label was set to draw over arcs.
+
 ## State
 The climb map is the main mode, on branch `feat/climb-map` (brief: devpost/design-brief.md).
 All map and check-one LEAF tests pass in both rooms; unit tests 29/29

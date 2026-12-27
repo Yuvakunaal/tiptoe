@@ -17,6 +17,8 @@ const STANDING_ROOM = 14
 /** Surfaces this close to the floor's height are the floor. */
 const FLOOR_BAND = 3
 const CELL = 10
+/** Anything lower than this above the floor counts as floor, not a climb. */
+export const CLIMB_FROM = 10
 
 export type Pt = {x: number; z: number}
 export type Top = {id: number; h: number; cells: Pt[]; moved: boolean}
@@ -124,7 +126,7 @@ function inside(p: Pt, outline: Pt[]): boolean {
  * Pieces at the same height within the gap limit of each other count as one surface.
  */
 export function outlineHolding(surfaces: Top[], item: Item): Pt[] {
-  let rest = surfaces.filter((s) => !s.moved && s.h > FLOOR_BAND && Math.abs(s.h - item.h) <= HOLDS_HEIGHT)
+  let rest = surfaces.filter((s) => !s.moved && s.h >= CLIMB_FROM && Math.abs(s.h - item.h) <= HOLDS_HEIGHT)
   while (rest.length) {
     const group = [rest[0]]
     rest = rest.slice(1)
@@ -149,7 +151,7 @@ export function outlineHolding(surfaces: Top[], item: Item): Pt[] {
 /** Open floor a child can reach up from: nothing over it, and not under the surface holding the item. */
 function standable(surfaces: Top[], item: Item): (p: Pt) => boolean {
   // A surface between the floor and the item is in the way of anyone standing under it.
-  const under = surfaces.filter((s) => !s.moved && s.h > FLOOR_BAND && s.h <= item.h + FLOOR_BAND)
+  const under = surfaces.filter((s) => !s.moved && s.h >= CLIMB_FROM && s.h <= item.h + FLOOR_BAND)
   const cells = under.reduce((all: Pt[], s) => all.concat(s.cells), [])
   // A child can't reach through a surface.
   const outline = outlineHolding(surfaces, item)
@@ -181,7 +183,7 @@ export function walkEnd(surfaces: Top[], item: Item, start: Pt, obstacles: Pt[] 
   const open = standable(surfaces, item)
   const off = (p: Pt, q: Pt) => Math.hypot(p.x - q.x, p.z - q.z)
   const seen = surfaces
-    .filter((s) => !s.moved && s.h <= FLOOR_BAND)
+    .filter((s) => !s.moved && s.h < CLIMB_FROM)
     .reduce((all: Pt[], s) => all.concat(s.cells), [])
     .filter((p) => {
       const out = item.facing ? (p.x - item.x) * item.facing.x + (p.z - item.z) * item.facing.z : STANDING_ROOM
@@ -198,7 +200,7 @@ function reachesFrom(s: Top, item: Item, age: Age): boolean {
 }
 
 function climbable(surfaces: Top[]): Top[] {
-  return surfaces.filter((s) => !s.moved && s.h > FLOOR_BAND)
+  return surfaces.filter((s) => !s.moved && s.h >= CLIMB_FROM)
 }
 
 /** from = null is the floor, which touches every surface. */
@@ -462,7 +464,8 @@ export function floorTree(root: Pt, ends: Pt[]): TreeStep[] {
       }
     })
     const to = left.splice(end, 1)[0]
-    if (length < 0.01) continue
+    // Two climbs that start at the same spot share its footprint.
+    if (length < (placed.length ? 3 : 0.01)) continue
     const hx = (to.x - from.x) / length
     const hz = (to.z - from.z) / length
     // The first branch starts with a footprint on the root itself.

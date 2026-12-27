@@ -128,6 +128,16 @@ Each must pass in BOTH Sunlit Room and Colorful Home. Test spots and surfaces ar
   line to about 10 cm above the surface. One label at a time, for the reached surface nearest the
   centre of my view, kept while I look there. It no longer depends on the level animating.
 
+Climb map simplify (approved 2026-12-27; where these differ from the text above, these apply):
+
+- No dotted lines or floating handprints on the map. The one label reads "hands reach N cm", twice as big, 22 cm above the surface being looked at. Check an item keeps its dotted reach.
+- All floor paths start at one spot in front of the user and branch like a tree; no stretch is drawn twice.
+- Arcs rise no more than 12 cm above the higher surface, on the map and in Check an item.
+- Each surface has one smooth outline with a soft fill.
+- The heading and age control never overlap an arc, footprint or label. They are drawn smaller on the map.
+- On the same scan, an older age never reaches fewer surfaces.
+- Anything less than 10 cm above the floor counts as floor, not a climb.
+
 ## Out of scope
 - Object recognition.
 - Actually detecting moved furniture.

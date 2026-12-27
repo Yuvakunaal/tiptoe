@@ -7,7 +7,7 @@ import {InteractorInputType, InteractorTriggerType} from "InteractionKit.lspkg/C
 import {Button} from "UIKit.lspkg/Scripts/Components/Button/Button"
 import {addContentToElement} from "UIKit.lspkg/Scripts/Components/Content/ElementContentFactory"
 import {Slider} from "UIKit.lspkg/Scripts/Components/Slider/Slider"
-import {Age, Item, Route, Step, Top, climbMap, findRoute, nearest, planSteps, smoothOutline, walkEnd} from "./RouteLogic"
+import {Age, Item, Route, Step, Top, CLIMB_FROM, climbMap, findRoute, nearest, planSteps, smoothOutline, walkEnd} from "./RouteLogic"
 import {Climb, TEAL, PALE, arcPath, buildClimb, moveDots, pointFor, yawFor, tint} from "./Draw"
 import {MapView, Node} from "./MapView"
 import {CELL, Found, Grid, SAME_HEIGHT, floorOf, keepRecent} from "./Surfaces"
@@ -266,8 +266,12 @@ export class Tiptoe extends BaseScriptComponent {
   get itemPosition(): vec3 | null {
     return this.itemSpot
   }
-  surfaceList(): SurfaceInfo[] {
-    return this.found.map((s) => ({
+  /** What the map is built from: the surfaces seen now, and any lost in the last 3 s. */
+  mapSurfaces(): SurfaceInfo[] {
+    return this.surfaceList(this.mapTops)
+  }
+  surfaceList(found: Found[] = this.found): SurfaceInfo[] {
+    return found.map((s) => ({
       id: s.id,
       h: this.floorY === null ? 0 : s.y - this.floorY,
       moved: s.moved,
@@ -1017,7 +1021,7 @@ export class Tiptoe extends BaseScriptComponent {
     const eye = this.eye()
     const tops = this.tops()
     const first = this.route.kind === "climb" ? tops.find((s) => s.id === this.route.ids[0]) : null
-    const low = tops.filter((s) => !s.moved && s.h > 3)
+    const low = tops.filter((s) => !s.moved && s.h >= CLIMB_FROM)
     // A walk along the floor should not cross a chair or stool on the way.
     const obstacles = this.obstacles()
     const end = first ? null : walkEnd(tops, this.itemAboveFloor(), this.solvedFrom, obstacles)
@@ -1056,7 +1060,7 @@ export class Tiptoe extends BaseScriptComponent {
     let best: {x: number; z: number} | null = null
     let bestScore = Infinity
     for (const s of tops) {
-      if (s.h > 3) continue
+      if (s.h >= CLIMB_FROM) continue
       for (const c of s.cells) {
         const covered = low.some((t) => t.h < 80 && t.cells.some((k) => k.x === c.x && k.z === c.z))
         if (covered || !this.inView(new vec3(c.x, floorY + 1, c.z), 0.08)) continue
