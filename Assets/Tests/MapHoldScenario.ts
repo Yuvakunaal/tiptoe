@@ -4,7 +4,7 @@ import {sleep, waitUntil} from "Leaf.lspkg/Utils/common/Utils"
 import * as d from "./TiptoeDriver"
 import * as m from "./MapDriver"
 
-/** The age control and its button never move while aimed at or held, and glide back once let go. */
+/** The panel's pills and button never move while aimed at or held, and glide back once let go. */
 @component
 export class MapHoldScenario extends Scenario {
   async run(): Promise<void> {
@@ -27,17 +27,17 @@ export class MapHoldScenario extends Scenario {
     }
 
     await m.turning(async (turn) => {
-      // A drag begun while the control is still gliding sets the age it is dragged to.
+      // A pinch made while the panel is still gliding picks that age.
       turn(0, -15)
       await sleep(1500)
       turn(30, -15)
       await sleep(150)
-      await d.slideTo(0.5)
-      await waitUntil(() => d.lens().currentAge === 24, 2000, () => "24 months from a drag during the glide")
+      await d.pickAge(24)
+      await waitUntil(() => d.lens().currentAge === 24, 2000, () => "24 months from a pinch during the glide")
       await sleep(2000)
 
       // The button comes last: letting go of it opens "Check an item".
-      for (const name of ["AgeSlider", "CheckButton"]) {
+      for (const name of ["Age36", "CheckButton"]) {
         const control = await d.control(name)
         turn(0, -15)
         await sleep(2000)

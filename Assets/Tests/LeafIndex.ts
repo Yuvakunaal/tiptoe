@@ -28,6 +28,7 @@ import {Video24Scenario} from "./Video24Scenario"
 import {MoveButtonShotScenario} from "./MoveButtonShotScenario"
 import {MovedShotScenario} from "./MovedShotScenario"
 import {VideoSpotScenario} from "./VideoSpotScenario"
+import {WithinShotScenario} from "./WithinShotScenario"
 
 @component
 export class LeafIndex extends BaseScriptComponent {
@@ -61,5 +62,6 @@ export class LeafIndex extends BaseScriptComponent {
     {id: "map_shot_moved", typename: MapShotMovedScenario.getTypeName()},
     {id: "survey", typename: SurveyScenario.getTypeName()},
     {id: "video_spot", typename: VideoSpotScenario.getTypeName()},
+    {id: "shot_within", typename: WithinShotScenario.getTypeName()},
   ]
 }

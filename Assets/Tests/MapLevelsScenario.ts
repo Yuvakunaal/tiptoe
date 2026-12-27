@@ -22,7 +22,7 @@ export class MapLevelsScenario extends Scenario {
 
     // A change of age draws the whole map again: watch it.
     const changed = getTime()
-    await d.slideTo(0.5)
+    await d.pickAge(24)
     await waitUntil(() => d.lens().currentAge === 24, 2000, () => "24 months")
     let most = 0
     await waitUntil(

@@ -15,7 +15,7 @@ export class VideoSpotScenario extends Scenario {
     print("[Tiptoe video] 18 months: " + d.lens().routeKind + " '" + d.lens().lineText + "'")
     expect(d.lens().lineText).toBe(LINE_NO_ROUTE)
     for (const age of [24, 36] as const) {
-      await d.slideTo(age === 24 ? 0.5 : 1)
+      await d.pickAge(age)
       await waitUntil(() => d.lens().currentAge === age, 2000, () => age + " months")
       await d.walkDone()
       print("[Tiptoe video] " + age + " months: " + d.lens().routeKind + " '" + d.lens().lineText + "' surfaces " + d.lens().routeIds.join(">"))
@@ -24,6 +24,7 @@ export class VideoSpotScenario extends Scenario {
     expect(d.lens().lineText).toBe(climbLine(d.lens().routeIds.length))
     expect(d.lens().arcCount).toBe(d.lens().routeIds.length)
     // Let a late glow finish: the Preview stops drawing when the scenario ends.
+    d.hideBanner()
     await sleep(2500)
   }
 }

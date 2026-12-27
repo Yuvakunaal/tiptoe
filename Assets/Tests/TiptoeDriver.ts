@@ -1,7 +1,6 @@
 // Shared helpers for the Tiptoe LEAF scenarios.
 // Before a run, set the preview camera to the room's pose in devpost/test-spots.md.
 import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
-import {Slider} from "UIKit.lspkg/Scripts/Components/Slider/Slider"
 import {DefaultLeafInteractor} from "Leaf.lspkg/Interactors/interactor/DefaultLeafInteractor"
 import {findInteractableByName} from "Leaf.lspkg/Interactors/InteractableUtils"
 import {expect} from "Leaf.lspkg/Utils/common/Expect"
@@ -188,29 +187,23 @@ export async function hideAt(finger: Finger, spot: Spot): Promise<number> {
   return released
 }
 
-/** Drag the age slider to a stop: 0, 0.5 or 1. */
-export async function slideTo(knob: number): Promise<void> {
-  const interactable = await control("AgeSlider")
-  const slider = interactable.getSceneObject().getComponent(Slider.getTypeName()) as Slider
-  const scripted = new DefaultLeafInteractor()
-  scripted.eventTimeoutMs = 5000
-  const right = knob > slider.knobValue
-  const step = Math.abs(knob - slider.knobValue) > 0.75 ? 1.5 : 0.6
-  // The slider faces the viewer, so drag along its own x axis.
-  const axis = interactable.getSceneObject().getTransform().right.normalize()
-  // The control is drawn larger the further off it is.
-  const scale = interactable.getSceneObject().getTransform().getWorldScale().x
-  const perFrame = axis.uniformScale((right ? step : -step) * scale)
-  const stop = interactable.onDragUpdate.add(() => {
-    if (right ? slider.knobValue >= knob - 0.05 : slider.knobValue <= knob + 0.05) {
-      perFrame.x = perFrame.y = perFrame.z = 0
-    }
-  })
-  try {
-    await scripted.drag(interactable, perFrame, 900)
-  } finally {
-    stop()
-  }
+/** Pinch an age pill. */
+export async function pickAge(age: 18 | 24 | 36): Promise<void> {
+  await new Finger().trigger(await control("Age" + age))
+}
+
+/** The panel is whole on the display, its text inside its padding, and nothing is behind it. */
+export async function panelClear(when: string): Promise<void> {
+  await sleep(1000)
+  expect(lens().panelInView(), when + ": the whole panel on the display").toBe(true)
+  expect(lens().panelTextOverflow() <= 0, when + ": text past the padding by " + lens().panelTextOverflow()).toBe(true)
+  expect(lens().panelCovers(), when + ": behind the panel").toBe(0)
+}
+
+/** For screenshot runs: LEAF draws its result over the top of the view, where the panel can be. */
+export function hideBanner(): void {
+  const camera = findSceneObjectByName("LeafDebugUICamera")
+  if (camera) (camera.getComponent("Component.Camera") as Camera).enabled = false
 }
 
 export function surfaceAt(x: number, z: number, h: number): SurfaceInfo | undefined {

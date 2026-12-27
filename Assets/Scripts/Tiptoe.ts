@@ -4,9 +4,7 @@
 import {IK} from "InteractionKit.lspkg/IK"
 import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
 import {InteractorInputType, InteractorTriggerType} from "InteractionKit.lspkg/Core/Interactor/Interactor"
-import {Button} from "UIKit.lspkg/Scripts/Components/Button/Button"
-import {addContentToElement} from "UIKit.lspkg/Scripts/Components/Content/ElementContentFactory"
-import {Slider} from "UIKit.lspkg/Scripts/Components/Slider/Slider"
+import {Panel, makeButton, paint} from "./Panel"
 import {Age, Item, Route, Step, Top, CLIMB_FROM, climbMap, findRoute, nearest, planSteps, smoothOutline, walkEnd} from "./RouteLogic"
 import {Climb, TEAL, PALE, arcPath, buildClimb, moveDots, pointFor, yawFor, tint} from "./Draw"
 import {MapView, Node} from "./MapView"
@@ -27,66 +25,46 @@ const FIRST_PRINT_AFTER_PINCH = 0.4
 const PRINT_INTERVAL = 0.4
 const FADE = 0.5
 const START_AFTER_CHANGE = 0.6
-/** The item's ring is 20 cm across; its pinch area matches. */
-const ITEM_RADIUS = 10
+/** The item's ring is 15 cm across at every distance and in every state; it is easier to pinch than it looks. */
+const ITEM_RADIUS = 7.5
+const ITEM_RING_WIDTH = 0.7
+const ITEM_TARGET = 10
 const LIFT = 8
 /** The display is narrower than the camera image: closer to an edge than this is out of view. */
 const ITEM_MARGIN_X = 0.09
 const ITEM_MARGIN_Y = 0.04
-/** Twice the size the line was first drawn at. */
-const LINE_SIZE = 106
-/** The age control and its line look the size they would at this distance, wherever the item is. */
-const PANEL_AHEAD = 75
-/** Room left between the item's ring and the panel (cm). */
-const PANEL_GAP = 5
-/** The panel may sit this far either side of straight ahead (per cm of depth), so the longest line fits. */
-const PANEL_OFF_CENTRE = 0.012
-/** Panel extent round the slider (cm): the line above it, the age labels below. */
-const PANEL_TOP = 7.5
-const PANEL_BOTTOM = -5
-const PANEL_HALF_WIDTH = 27
-const CONTROL_HALF_WIDTH = 9.5
-/** The button stands to the right of the age control. */
-const BUTTON_X = 18
-const CONTROL_RIGHT = BUTTON_X + 7.5
-/** On the map: how far ahead the age control sits, and how far below eye level (degrees). */
-const MAP_AHEAD = 100
-/** The control and heading are drawn smaller on the map, to fit in view above everything on it. */
-const MAP_SCALE = 0.75
-const MAP_BELOW = 12
-/** Tried in turn when the control would cover a footprint or an arc there. */
-const MAP_BELOW_ELSE = [12, 10, 8, 6, 4, 2, 0, -2, -4, -6, -8, -10, -12, 14, 16, 18, 20, 22, 24]
+/** The panel stands this far from the eye, so it is always the same size in view. */
+const PANEL_AHEAD = 100
+/** It keeps this far inside the edges of the display (fractions of the view). */
+const PANEL_MARGIN_X = 0.01
+const PANEL_MARGIN_Y = 0.01
+/** Its pills sit this far below eye level when nothing is in the way (degrees). */
+const PANEL_BELOW = 12
+/** It follows once the user has turned this far from where it was placed (degrees). */
+const PANEL_TURN = 15
 /** Every route on the map starts from one spot on the floor this far ahead of the user (cm). */
 const START_AHEAD = 160
 /** A surface the scan loses for less than this is still on the map (s). */
 const KEEP_LOST = 3
-/** It follows once the user has turned this far from it (degrees). */
-const MAP_TURN = 15
-const LINE_Y = 5.2
-/** Stop positions along the slider, matching the knob's travel. */
-const STOP_X = 6
-
-export const LINE_LOOK = "Look around, including the floor"
+export const LINE_LOOK = "Look around\nincluding the floor"
 export const LINE_PINCH = "Pinch a spot"
-export const LINE_NOTHING = "Nothing to climb found in what you scanned"
+export const LINE_NOTHING = "Nothing to climb\nin what you scanned"
 export const LINE_CHECK = "Check an item"
 export const LINE_BACK = "Back to map"
 export const mapLine = (n: number) => `Can climb onto ${n} surface${n === 1 ? "" : "s"}`
 /** No "nothing to climb" until the floor has been seen this long (s). */
 const NOTHING_AFTER = 3
-export const LINE_NEW_SPOT = "Pinch a new spot."
+export const LINE_NEW_SPOT = "Pinch a new spot"
 export const LINE_LOOKING = "Looking..."
-export const LINE_NO_ROUTE = "No route found in what you scanned"
-export const LINE_FROM_FLOOR = "Within reach from the floor."
+export const LINE_NO_ROUTE = "No route found\nin what you scanned"
+export const LINE_FROM_FLOOR = "Within reach\nfrom the floor"
 export const LINE_MOVE = "Move this away"
 export const LINE_MOVED = "Moved away"
-export const climbLine = (steps: number) => `Reachable by climbing: ${steps} step${steps === 1 ? "" : "s"}.`
+export const climbLine = (steps: number) => `Reachable by climbing\n${steps} step${steps === 1 ? "" : "s"}`
 
 /** The dotted line from the last footprint up to the item: dot radius and spacing (cm). */
 const REACH_DOT_RADIUS = 1
 const REACH_DOT_GAP = 4.5
-/** How strongly a dot shows where the line passes behind the age control. */
-const REACH_BEHIND = 0.4
 /** Trips a dot makes along its arc each second. */
 const DOT_SPEED = 0.6
 
@@ -96,7 +74,9 @@ export type Phase = "looking" | "map" | "ready" | "hidden" | "relocating"
 export type SurfaceInfo = {id: number; h: number; moved: boolean; cells: {x: number; z: number}[]; foundAt: number}
 
 type Print = {obj: SceneObject; material: Material; step: Step}
-type Reach = {obj: SceneObject; material: Material; faint: Material}
+type Reach = {obj: SceneObject; material: Material}
+/** A thing the panel must not cover: a point, its radius (cm), and how much it matters. */
+type Mark = {at: vec3; radius: number; weight?: number}
 type Fading = {prints: Print[]; climbs: Climb[]; reach: Reach | null; start: number}
 type Outline = {
   obj: SceneObject
@@ -126,9 +106,6 @@ export class Tiptoe extends BaseScriptComponent {
   /** Where the user stood when the map was begun: climbs are drawn from that side. */
   private mapFrom: {x: number; z: number} | null = null
   private floorSeenAt = 0
-  private mapPanelTarget: vec3 | null = null
-  private checkButton: SceneObject
-  private checkText: Text
   private outlines = new Map<number, Outline>()
 
   private state: Phase = "looking"
@@ -157,18 +134,14 @@ export class Tiptoe extends BaseScriptComponent {
   private itemRing: SceneObject
   private itemCore: SceneObject
   /** Where the panel stands on the floor plane, which side of the item, and how much further. */
-  private panelAt = vec3.zero()
-  private panelSide = 1
-  private panelExtra = 0
-  private panelY = 0
-  private stops: {material: Material; label: Text}[] = []
   private hand: SceneObject
-  private line: Text
   private arrow: SceneObject
   private arrowTarget = ""
-  private sliderHost: SceneObject
-  private slider: Slider
-  private commitPending = false
+  private panel: Panel
+  private panelTarget: vec3 | null = null
+  private placedAhead = vec3.zero()
+  private ringMaterial: Material
+  private itemHovered = false
   private moveHost: SceneObject
   private moveTarget = 0
 
@@ -194,13 +167,18 @@ export class Tiptoe extends BaseScriptComponent {
    * How many footprints and arc points of the map (or the check) lie behind the age control, its
    * button or its line, as seen now.
    */
+  /** Footprints, arcs, labels, the route or the item behind the panel. */
   panelCovers(): number {
-    if (!this.sliderHost.enabled) return 0
-    const t = this.sliderHost.getTransform()
-    return this.covered(t.getWorldPosition(), t.getWorldScale().x)
+    return this.panel.root.enabled ? this.covered(this.panel.root.getTransform().getWorldPosition()) : 0
+  }
+  panelInView(): boolean {
+    return this.inViewAt(this.panel.root.getTransform().getWorldPosition())
+  }
+  panelTextOverflow(): number {
+    return this.panel.textOverflow()
   }
   get panelPosition(): vec3 {
-    return this.sliderHost.getTransform().getWorldPosition()
+    return this.panel.root.getTransform().getWorldPosition()
   }
   printObject(index: number): SceneObject {
     return this.prints[index].obj
@@ -255,13 +233,13 @@ export class Tiptoe extends BaseScriptComponent {
     return this.hand.enabled
   }
   get lineText(): string {
-    return this.line.getSceneObject().enabled ? this.line.text : ""
+    return this.panel.status
   }
   get arrowVisible(): boolean {
     return this.arrow.enabled
   }
   get sliderVisible(): boolean {
-    return this.sliderHost.enabled
+    return this.panel.controls
   }
   get itemPosition(): vec3 | null {
     return this.itemSpot
@@ -289,12 +267,10 @@ export class Tiptoe extends BaseScriptComponent {
 
   private build(): void {
     this.buildItem()
-    this.buildSlider()
     this.buildMoveButton()
-    this.buildLine()
     this.buildArrow()
     this.buildSound()
-    this.buildCheckButton()
+    this.panel = new Panel(this.getSceneObject(), this.age, (age) => this.pickAge(age), () => this.toggleCheck(), LINE_CHECK)
     this.map = new MapView(
       this.getSceneObject(),
       this.flat,
@@ -329,96 +305,34 @@ export class Tiptoe extends BaseScriptComponent {
       return material
     }
     this.itemRing = Shapes.child(this.item, "Ring")
-    Shapes.addVisual(this.itemRing, Shapes.polyMesh(Shapes.ringPolys(8, ITEM_RADIUS)), solid(tint(TEAL, 1)), 50)
+    this.ringMaterial = solid(tint(TEAL, 1))
+    const ring = Shapes.ringPolys(ITEM_RADIUS - ITEM_RING_WIDTH, ITEM_RADIUS)
+    Shapes.addVisual(this.itemRing, Shapes.polyMesh(ring), this.ringMaterial, 50)
     this.itemCore = Shapes.child(this.item, "Core")
     const core = solid(new vec4(1, 0.95, 0.75, 1))
-    Shapes.addVisual(this.itemCore, Shapes.polyMesh([Shapes.ellipse(0, 0, 4, 4, false)]), core, 51)
+    Shapes.addVisual(this.itemCore, Shapes.polyMesh([Shapes.ellipse(0, 0, 2.5, 2.5, false)]), core, 51)
 
     this.hand = Shapes.child(this.item, "Handprint", new vec3(0, -0.8, 0.5))
-    this.hand.getTransform().setLocalScale(vec3.one().uniformScale(1.5))
+    this.hand.getTransform().setLocalScale(vec3.one().uniformScale(1.1))
     Shapes.addVisual(this.hand, Shapes.polyMesh(Shapes.handPolys()), solid(tint(TEAL, 1)), 52)
     this.hand.enabled = false
 
     const sphere = Shape.createSphereShape()
-    sphere.radius = ITEM_RADIUS
+    sphere.radius = ITEM_TARGET
     const interactable = this.makeTarget(Shapes.child(this.item, "ItemTarget"), sphere)
     interactable.onTriggerEnd.add(() => this.onItemPinched())
-    interactable.onHoverEnter.add(() => this.itemRing.getTransform().setLocalScale(vec3.one().uniformScale(1.3)))
-    interactable.onHoverExit.add(() => this.itemRing.getTransform().setLocalScale(vec3.one()))
+    interactable.onHoverEnter.add(() => (this.itemHovered = true))
+    interactable.onHoverExit.add(() => (this.itemHovered = false))
     this.item.enabled = false
-  }
-
-  private buildSlider(): void {
-    this.sliderHost = Shapes.child(this.getSceneObject(), "AgeSliderPanel")
-    const backing = Shapes.flatMaterial(this.flat, tint(PALE, 0.16))
-    Shapes.addVisual(Shapes.child(this.sliderHost, "Backing", new vec3(0, -0.8, -0.8)), Shapes.polyMesh([Shapes.rect(19, 8)]), backing, 40)
-
-    const obj = Shapes.child(this.sliderHost, "AgeSlider", new vec3(0, 0.6, 0))
-    this.slider = obj.createComponent(Slider.getTypeName()) as Slider
-    this.slider.size = new vec3(14, 2.2, 1)
-    this.slider.initialize()
-    this.slider.resetToValue(0)
-
-    // Three upright marks on the track, one per age.
-    AGES.forEach((age, i) => {
-      const x = (i - 1) * STOP_X
-      const stop = Shapes.child(this.sliderHost, "StopMark", new vec3(x, 0.6, 1.2))
-      const material = Shapes.flatMaterial(this.flat, tint(PALE, 0.7))
-      Shapes.addVisual(stop, Shapes.polyMesh([Shapes.rect(0.7, 3.2)]), material, 43)
-      const label = Shapes.label(this.sliderHost, "Stop" + age, age === 36 ? "36 mo" : "" + age, 96, new vec3(x, -2.8, 0.5))
-      this.stops.push({material, label})
-    })
-    this.lightStop()
-
-    const commit = () => (this.commitPending = true)
-    this.slider.onValueChange.add(commit)
-    const interactable = obj.getComponent(Interactable.getTypeName()) as Interactable
-    interactable.onTriggerEnd.add(commit)
-    interactable.onTriggerEndOutside.add(commit)
-    interactable.onTriggerCanceled.add(commit)
-    this.sliderHost.enabled = false
-  }
-
-  private buildCheckButton(): void {
-    this.checkButton = Shapes.child(this.sliderHost, "CheckButton", new vec3(BUTTON_X, 0.6, 0.5))
-    const button = this.checkButton.createComponent(Button.getTypeName()) as Button
-    button.setVariant({theme: "System3", shape: "Rectangle", style: "Primary"})
-    button.size = new vec3(15, 5, 1)
-    button.initialize()
-    addContentToElement(this.checkButton, {text: LINE_CHECK, textSize: 64})
-    button.onTriggerUp.add(() => this.toggleCheck())
-  }
-
-  private setButtonText(text: string): void {
-    const find = (obj: SceneObject): Text | null => {
-      const own = obj.getComponent("Component.Text") as Text
-      if (own) return own
-      for (const c of obj.children) {
-        const inner = find(c)
-        if (inner) return inner
-      }
-      return null
-    }
-    this.checkText = this.checkText || find(this.checkButton)!
-    this.checkText.text = text
   }
 
   private buildMoveButton(): void {
     this.moveHost = Shapes.child(this.getSceneObject(), "MoveButtonHost")
     const obj = Shapes.child(this.moveHost, "MoveButton")
-    const button = obj.createComponent(Button.getTypeName()) as Button
-    button.setVariant({theme: "System3", shape: "Rectangle", style: "Primary"})
-    button.size = new vec3(20, 6, 1)
-    button.initialize()
-    addContentToElement(obj, {text: LINE_MOVE, textSize: 115})
+    const button = makeButton(obj, new vec3(20, 6, 1), LINE_MOVE, 100)
+    paint(button, true)
     button.onTriggerUp.add(() => this.moveAway())
     this.moveHost.enabled = false
-  }
-
-  private buildLine(): void {
-    this.line = Shapes.label(this.getSceneObject(), "MessageLine", LINE_LOOK, LINE_SIZE, vec3.zero())
-    // Over the hands and arcs, so it stays readable from any side.
-    this.line.renderOrder = 50
   }
 
   private buildArrow(): void {
@@ -502,8 +416,8 @@ export class Tiptoe extends BaseScriptComponent {
   private openMap(): void {
     this.state = "map"
     this.floorSeenAt = getTime()
-    this.sliderHost.enabled = true
-    this.placeMapPanel(true)
+    this.panel.setControls(true)
+    this.placePanel(true)
   }
 
   private updateMap(): void {
@@ -529,7 +443,7 @@ export class Tiptoe extends BaseScriptComponent {
     if (this.state === "map") {
       this.map.clear(getTime())
       this.state = "ready"
-      this.setButtonText(LINE_BACK)
+      this.panel.setActionText(LINE_BACK)
       this.say(LINE_PINCH)
       return
     }
@@ -543,8 +457,7 @@ export class Tiptoe extends BaseScriptComponent {
     this.hand.enabled = false
     this.state = "map"
     this.mapFrom = null
-    this.setButtonText(LINE_CHECK)
-    this.placeMapPanel(false)
+    this.panel.setActionText(LINE_CHECK)
     this.updateMap()
   }
 
@@ -559,27 +472,67 @@ export class Tiptoe extends BaseScriptComponent {
     return marks.concat(this.map.marks(this.eye()))
   }
 
-  /** How many marks the age control, its button or its line would cover, standing at a point. */
-  private covered(at: vec3, scale: number): number {
+  /** Everything the panel must not cover, with a radius (cm). */
+  private allMarks(): Mark[] {
+    const marks: Mark[] = this.marks()
+    if (this.item.enabled) marks.push({at: this.item.getTransform().getWorldPosition(), radius: ITEM_RADIUS, weight: 20})
+    // The whole planned route, so the panel does not jump as its footprints appear.
+    this.steps.forEach((step, i) => {
+      marks.push({at: pointFor(step, this.floorY!), radius: 7})
+      const before = this.steps[i - 1]
+      if (!before || !step.on || before.on === step.on) return
+      const path = arcPath(pointFor(before, this.floorY!), pointFor(step, this.floorY!))
+      for (let k = 1; k < 8; k++) marks.push({at: path(k / 8), radius: 4})
+      marks.push({at: new vec3(step.x, this.floorY! + step.h, step.z), radius: 12})
+    })
+    // The dotted line up to the item, before and after it is drawn.
+    const last = this.steps[this.steps.length - 1]
+    if (last && this.itemSpot) {
+      for (let k = 1; k < 12; k++) marks.push({at: vec3.lerp(pointFor(last, this.floorY!), this.itemSpot, k / 12), radius: 3})
+    }
+    this.outlines.forEach((o) => {
+      if (!o.obj.enabled) return
+      const at = o.label.getSceneObject().getTransform().getWorldPosition()
+      marks.push({at, radius: 8})
+    })
+    if (this.moveHost.enabled) marks.push({at: this.moveHost.getTransform().getWorldPosition(), radius: 11})
+    return marks
+  }
+
+  /** How many marks the panel would cover, standing at a point and facing the eye. */
+  private covered(at: vec3, marks: Mark[] = this.allMarks()): number {
     const eye = this.eye()
     const out = eye.sub(at).normalize()
     const right = vec3.up().cross(out).normalize()
     const up = out.cross(right)
+    // A little air round it, so nothing touches its edges.
+    const air = 0.5
     let count = 0
-    for (const mark of this.marks()) {
+    for (const mark of marks) {
       const ray = mark.at.sub(eye)
       const t = at.sub(eye).dot(out) / ray.dot(out)
       if (!(t > 0)) continue
       const hit = eye.add(ray.uniformScale(t)).sub(at)
       const r = mark.radius * t
-      const x = hit.dot(right)
       const y = hit.dot(up)
-      const control =
-        x > -CONTROL_HALF_WIDTH * scale - r && x < CONTROL_RIGHT * scale + r && y > PANEL_BOTTOM * scale - r && y < (LINE_Y - 2) * scale + r
-      const text = Math.abs(x) < PANEL_HALF_WIDTH * scale + r && y > (LINE_Y - 2) * scale - r && y < PANEL_TOP * scale + r
-      if (control || text) count++
+      if (Math.abs(hit.dot(right)) >= this.panel.halfWidth + air + r) continue
+      if (y < this.panel.top + air + r && y > this.panel.bottom - air - r) count += mark.weight || 1
     }
     return count
+  }
+
+  /** All four corners on the display. */
+  private inViewAt(at: vec3): boolean {
+    const out = this.eye().sub(at).normalize()
+    const right = vec3.up().cross(out).normalize()
+    const up = out.cross(right)
+    for (const x of [-1, 1]) {
+      for (const y of [this.panel.bottom, this.panel.top]) {
+        const corner = at.add(right.uniformScale(x * this.panel.halfWidth)).add(up.uniformScale(y))
+        if (!this.inView(corner, PANEL_MARGIN_X, PANEL_MARGIN_Y)) return false
+      }
+    }
+    return true
   }
 
   private ahead(): vec3 {
@@ -587,61 +540,63 @@ export class Tiptoe extends BaseScriptComponent {
     return new vec3(-back.x, 0, -back.z).normalize()
   }
 
-  /** The place in a direction, 12 degrees below the eye; a little higher or lower to clear the climbs. */
-  private mapSpot(direction: vec3): vec3 {
+  /**
+   * The best place in view: covering nothing, as near the middle and 12 degrees down as possible. Candidates are
+   * points on the display, so every one of them is judged as the user would see it.
+   */
+  private bestSpot(marks: Mark[]): {at: vec3; covers: number} {
     const eye = this.eye()
-    let best = eye
-    let fewest = Infinity
-    for (const below of MAP_BELOW_ELSE) {
-      const at = eye.add(direction.uniformScale(MAP_AHEAD)).add(new vec3(0, -MAP_AHEAD * Math.tan(below * MathUtils.DegToRad), 0))
-      const count = this.covered(at, MAP_SCALE)
-      if (count < fewest) {
-        best = at
-        fewest = count
+    let best: {at: vec3; covers: number} | null = null
+    let bestCost = Infinity
+    for (let v = 0.05; v <= 0.95; v += 0.015) {
+      for (let u = 0.1; u <= 0.9; u += 0.05) {
+        const through = this.camera.screenSpaceToWorldSpace(new vec2(u, v), PANEL_AHEAD)
+        const at = eye.add(through.sub(eye).normalize().uniformScale(PANEL_AHEAD))
+        if (!this.inViewAt(at)) continue
+        const below = Math.asin(MathUtils.clamp((eye.y - at.y) / PANEL_AHEAD, -1, 1)) * MathUtils.RadToDeg
+        const preference = Math.abs(u - 0.5) * 20 + Math.abs(below - PANEL_BELOW) / 45
+        if (preference >= bestCost) continue
+        const covers = this.covered(at, marks)
+        const cost = covers * 100 + preference
+        if (cost < bestCost) {
+          best = {at, covers}
+          bestCost = cost
+        }
       }
-      if (count === 0) break
     }
-    return best
+    // Looking too far up or down for any of it to fit: straight ahead.
+    const back = this.camera.getSceneObject().getTransform().getWorldRotation().multiplyVec3(vec3.forward())
+    return best || {at: eye.sub(back.uniformScale(PANEL_AHEAD)), covers: 0}
   }
 
-  private placeMapPanel(snap: boolean): void {
-    this.mapPanelTarget = this.mapSpot(this.ahead())
-    if (snap) this.sliderHost.getTransform().setWorldPosition(this.mapPanelTarget)
+  /** It stays put while it is in view, covers nothing and the user has not turned away. */
+  private placePanel(snap: boolean): void {
+    const marks = this.allMarks()
+    const at = this.panelTarget
+    const usable = at !== null && !snap && this.inViewAt(at) && this.turnedFrom(this.placedAhead) <= PANEL_TURN
+    const covers = usable ? this.covered(at!, marks) : Infinity
+    if (usable && covers === 0) return
+    const best = this.bestSpot(marks)
+    if (usable && best.covers >= covers) return
+    this.panelTarget = best.at
+    this.placedAhead = this.ahead()
+    if (snap) this.panel.root.getTransform().setWorldPosition(best.at)
   }
 
-  /** It stays put until the user turns away from it, then glides back. */
-  private followMapPanel(): void {
+  private turnedFrom(direction: vec3): number {
+    return Math.acos(MathUtils.clamp(direction.dot(this.ahead()), -1, 1)) * MathUtils.RadToDeg
+  }
+
+  /** Every frame: glide to the chosen place and face the viewer. */
+  private followPanel(): void {
     const eye = this.eye()
-    const to = this.mapPanelTarget!.sub(eye)
-    const flat = new vec3(to.x, 0, to.z)
-    const distance = flat.length
-    const turned = Math.acos(MathUtils.clamp(flat.normalize().dot(this.ahead()), -1, 1)) * MathUtils.RadToDeg
-    // Walking up to it or away from it brings it back too.
-    if (turned > MAP_TURN || distance < 0.6 * MAP_AHEAD || distance > 1.6 * MAP_AHEAD) this.placeMapPanel(false)
-    const t = this.sliderHost.getTransform()
-    const at = vec3.lerp(t.getWorldPosition(), this.mapPanelTarget!, Math.min(1, getDeltaTime() * 6))
+    const moved = this.panelTarget === null || !this.inViewAt(this.panelTarget) || this.turnedFrom(this.placedAhead) > PANEL_TURN
+    const far = this.panelTarget !== null && Math.abs(eye.distance(this.panelTarget) - PANEL_AHEAD) > 30
+    if (moved || far) this.placePanel(this.panelTarget === null)
+    const t = this.panel.root.getTransform()
+    const at = vec3.lerp(t.getWorldPosition(), this.panelTarget!, Math.min(1, getDeltaTime() * 6))
     t.setWorldPosition(at)
     t.setWorldRotation(quat.lookAt(eye.sub(at).normalize(), vec3.up()))
-    t.setWorldScale(vec3.one().uniformScale(MAP_SCALE))
-  }
-
-  /** The age control or its button is aimed at or held. */
-  private controlInUse(): boolean {
-    if (!this.sliderHost.enabled) return false
-    if (this.slider.isDragging) return true
-    return [this.slider.getSceneObject(), this.checkButton].some((obj) => {
-      const i = obj.getComponent(Interactable.getTypeName()) as Interactable
-      return i.hoveringInteractor !== InteractorInputType.None || i.triggeringInteractor !== InteractorInputType.None
-    })
-  }
-
-  /** New climbs may have appeared behind it: move it up or down, in the same direction. */
-  private keepMapPanelClear(): void {
-    if (this.state !== "map" && this.state !== "ready") return
-    // Stay put while it covers nothing.
-    if (this.covered(this.mapPanelTarget!, MAP_SCALE) === 0) return
-    const to = this.mapPanelTarget!.sub(this.eye())
-    this.mapPanelTarget = this.mapSpot(new vec3(to.x, 0, to.z).normalize())
   }
 
   // ---------------------------------------------------------------- moved-away surfaces
@@ -772,7 +727,7 @@ export class Tiptoe extends BaseScriptComponent {
       this.grid.setMoved(holder.id, false)
       this.regroup()
     }
-    this.placeSlider()
+    this.panel.setControls(true)
     this.route = {kind: "none", ids: []}
     this.ask(FIRST_PRINT_AFTER_PINCH)
   }
@@ -824,128 +779,16 @@ export class Tiptoe extends BaseScriptComponent {
     this.itemCore.enabled = !this.hand.enabled
   }
 
-  /**
-   * The line and age control stand by the item, above or below it, and afterwards only move up or
-   * down. Side to side they are set once, near enough to straight ahead for the line to fit.
-   */
-  private placeSlider(): void {
-    const camera = this.camera.getSceneObject().getTransform()
-    const eye = camera.getWorldPosition()
-    const back = camera.getWorldRotation().multiplyVec3(vec3.forward())
-    const ahead = new vec3(-back.x, 0, -back.z).normalize()
-    const right = ahead.cross(vec3.up())
-    const toItem = this.itemSpot!.sub(eye)
-    const depth = Math.max(toItem.dot(ahead), PANEL_AHEAD)
-    const off = toItem.dot(right)
-    const limit = PANEL_OFF_CENTRE * depth
-    this.panelAt = this.itemSpot!.add(right.uniformScale(MathUtils.clamp(off, -limit, limit) - off))
-    this.sliderHost.enabled = true
-    this.choosePanel(true)
-    this.panelY = this.panelHeight(this.panelSide, this.panelExtra)
-    this.layoutPanel()
-  }
-
-  private panelScale(): number {
-    return Math.max(1, this.eye().distance(this.panelAt) / PANEL_AHEAD)
-  }
-
-  /** The height of the panel's middle that clears the item, on one side of it. */
-  private panelHeight(side: number, extra: number): number {
-    const scale = this.panelScale()
-    const item = this.item.getTransform().getWorldPosition()
-    const toEye = this.eye().sub(item)
-    // Seen from above or below, a height apart looks smaller than it is.
-    const level = Math.max(0.5, Math.hypot(toEye.x, toEye.z) / (toEye.length || 1))
-    const reach = side > 0 ? -PANEL_BOTTOM : PANEL_TOP
-    return item.y + (side * (ITEM_RADIUS + PANEL_GAP + (reach + extra) * scale)) / level
-  }
-
-  /**
-   * Picks the side of the item and the distance that keep the panel on the display and off the
-   * footprints, hands and arcs. Keeps the present choice unless another is clearly better.
-   */
-  private choosePanel(fresh: boolean = false): void {
-    const eye = this.eye()
-    const scale = this.panelScale()
-    const floorY = this.floorY === null ? 0 : this.floorY
-    const marks: {at: vec3; radius: number}[] = []
-    this.steps.forEach((step, i) => {
-      marks.push({at: pointFor(step, this.floorY!), radius: 8})
-      const before = this.steps[i - 1]
-      if (!before || !step.on || before.on === step.on) return
-      const path = arcPath(pointFor(before, this.floorY!), pointFor(step, this.floorY!))
-      for (let k = 1; k < 8; k++) marks.push({at: path(k / 8), radius: 4})
-      marks.push({at: new vec3(step.x, floorY + step.h, step.z), radius: 14})
-    })
-    const last = this.steps[this.steps.length - 1]
-    if (last) for (let k = 1; k < 12; k++) marks.push({at: vec3.lerp(pointFor(last, this.floorY!), this.itemSpot!, k / 12), radius: 3})
-    const cost = (side: number, extra: number) => {
-      const at = new vec3(this.panelAt.x, this.panelHeight(side, extra), this.panelAt.z)
-      const out = eye.sub(at).normalize()
-      const right = vec3.up().cross(out).normalize()
-      const up = out.cross(right)
-      let total = extra * 0.05 + (side < 0 ? 0.2 : 0)
-      for (const edge of [PANEL_TOP, PANEL_BOTTOM]) {
-        if (!this.inView(at.add(up.uniformScale(edge * scale)), 0.02)) total += 100
-      }
-      for (const mark of marks) {
-        const ray = mark.at.sub(eye)
-        const t = at.sub(eye).dot(out) / ray.dot(out)
-        if (!(t > 0)) continue
-        const hit = eye.add(ray.uniformScale(t)).sub(at)
-        const r = mark.radius * t
-        const x = hit.dot(right)
-        const y = hit.dot(up)
-        if (Math.abs(x) < PANEL_HALF_WIDTH * scale + r && y > PANEL_BOTTOM * scale - r && y < PANEL_TOP * scale + r) total += 1
-      }
-      return total
-    }
-    let best = {side: this.panelSide, extra: this.panelExtra, cost: fresh ? Infinity : cost(this.panelSide, this.panelExtra) - 0.5}
-    for (const side of [1, -1]) {
-      // Far enough down to clear the dotted line when there is no room above the item.
-      for (let extra = 0; extra <= (side > 0 ? 16 : 44); extra += 2) {
-        const c = cost(side, extra)
-        if (c < best.cost) best = {side, extra, cost: c}
-      }
-    }
-    this.panelSide = best.side
-    this.panelExtra = best.extra
-  }
-
-  /** Every frame: ease up or down to the chosen height and face the viewer. Never moves sideways. */
-  private layoutPanel(): void {
-    const target = this.panelHeight(this.panelSide, this.panelExtra)
-    this.panelY += (target - this.panelY) * Math.min(1, getDeltaTime() * 8)
-    const at = new vec3(this.panelAt.x, this.panelY, this.panelAt.z)
-    const t = this.sliderHost.getTransform()
-    t.setWorldPosition(at)
-    t.setWorldRotation(quat.lookAt(this.eye().sub(at).normalize(), vec3.up()))
-    t.setWorldScale(vec3.one().uniformScale(this.panelScale()))
-  }
-
-  private commitAge(): void {
-    const index = Math.round(MathUtils.clamp(this.slider.currentValue, 0, 1) * 2)
-    if (Math.abs(this.slider.currentValue - index / 2) > 0.001) this.slider.resetToValue(index / 2)
-    if (AGES[index] === this.age) return
-    this.age = AGES[index]
-    this.lightStop()
+  private pickAge(age: Age): void {
+    if (age === this.age) return
+    this.age = age
+    this.panel.setAge(age)
     if (this.state === "map") {
       this.map.clear(getTime())
       this.updateMap()
     }
     if (this.state === "hidden" && !this.pending) this.replan(START_AFTER_CHANGE)
   }
-
-  /** The chosen age's mark and number are bright teal; the others are dim. */
-  private lightStop(): void {
-    this.stops.forEach((stop, i) => {
-      const chosen = AGES[i] === this.age
-      stop.material.mainPass.baseColor = chosen ? tint(TEAL, 1) : tint(PALE, 0.55)
-      stop.label.textFill.color = chosen ? TEAL : new vec4(0.75, 0.8, 0.9, 1)
-    })
-  }
-
-  // ---------------------------------------------------------------- route
 
   private itemAboveFloor(): Item {
     const p = this.itemSpot!
@@ -1007,7 +850,7 @@ export class Tiptoe extends BaseScriptComponent {
     this.nextAt = getTime() + delay
     if (this.route.kind === "none") this.say(LINE_NO_ROUTE)
     else this.say("")
-    if (this.route.kind === "none") this.choosePanel()
+    if (this.route.kind === "none") this.placePanel(false)
     console.log(`[Tiptoe] item ${item.h.toFixed(0)} cm up, ${this.age} months: ${this.route.kind} ${this.route.ids.join(">")}`)
   }
 
@@ -1091,7 +934,7 @@ export class Tiptoe extends BaseScriptComponent {
         this.replan(START_AFTER_CHANGE)
         return null
       }
-      this.choosePanel()
+      this.placePanel(false)
     }
     if (this.nextStep >= this.steps.length) {
       this.walking = false
@@ -1107,8 +950,6 @@ export class Tiptoe extends BaseScriptComponent {
     this.nextAt = now + PRINT_INTERVAL
     return null
   }
-
-  // ---------------------------------------------------------------- footprints
 
   private land(step: Step): void {
     const obj = Shapes.child(this.getSceneObject(), "Print" + this.prints.length)
@@ -1136,8 +977,6 @@ export class Tiptoe extends BaseScriptComponent {
     interactable.onHoverExit.add(() => obj.getTransform().setLocalScale(vec3.one()))
   }
 
-  // ---------------------------------------------------------------- climbs
-
   private addClimb(from: Step, to: Step): void {
     const surface = this.tops().find((t) => t.id === to.on)
     const climb = buildClimb(this.getSceneObject(), "Climb" + this.climbs.length, this.flat, from, to, surface, this.floorY!, this.eye())
@@ -1154,8 +993,6 @@ export class Tiptoe extends BaseScriptComponent {
     const obj = Shapes.child(this.getSceneObject(), "Reach")
     const material = Shapes.flatMaterial(this.flat, tint(TEAL, 1))
     material.mainPass.depthTest = false
-    const faint = Shapes.flatMaterial(this.flat, tint(TEAL, REACH_BEHIND))
-    faint.mainPass.depthTest = false
     const mesh = Shapes.polyMesh([Shapes.ellipse(0, 0, REACH_DOT_RADIUS, REACH_DOT_RADIUS, false)])
     const eye = this.eye()
     const count = Math.max(2, Math.ceil(from.distance(to) / REACH_DOT_GAP))
@@ -1166,28 +1003,8 @@ export class Tiptoe extends BaseScriptComponent {
       dot.getTransform().setWorldPosition(at)
       dot.getTransform().setWorldRotation(quat.lookAt(eye.sub(at).normalize(), vec3.up()))
     }
-    this.reach = {obj, material, faint}
-    this.choosePanel()
-  }
-
-  /** The dotted line passes behind the age control: faint there, and broken at the line of text. */
-  private clearReach(): void {
-    if (!this.reach) return
-    const panel = this.sliderHost.getTransform().getInvertedWorldTransform()
-    const eye = panel.multiplyPoint(this.eye())
-    for (const dot of this.reach.obj.children) {
-      const at = panel.multiplyPoint(dot.getTransform().getWorldPosition())
-      // Where the line of sight to the dot crosses the panel, in the panel's own units.
-      const t = eye.z / (eye.z - at.z)
-      const x = eye.x + (at.x - eye.x) * t
-      const y = eye.y + (at.y - eye.y) * t
-      const shown = this.sliderHost.enabled && t > 0
-      const onControl = shown && x > -CONTROL_HALF_WIDTH - 1 && x < CONTROL_RIGHT + 1 && y > PANEL_BOTTOM - 0.5 && y < LINE_Y - 2
-      const onText = shown && this.line.getSceneObject().enabled && Math.abs(x) < PANEL_HALF_WIDTH && y >= LINE_Y - 2 && y < PANEL_TOP
-      dot.enabled = !onText
-      const visual = dot.getComponent("Component.RenderMeshVisual") as RenderMeshVisual
-      visual.mainMaterial = onControl ? this.reach.faint : this.reach.material
-    }
+    this.reach = {obj, material}
+    this.placePanel(false)
   }
 
   private updateClimbs(now: number): void {
@@ -1226,14 +1043,11 @@ export class Tiptoe extends BaseScriptComponent {
       return box([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)])
     }
     const taken: Box[] = []
-    if (this.sliderHost.enabled) {
-      const panel = this.sliderHost.getTransform().getWorldTransform()
-      const rect = (x0: number, x1: number, y0: number, y1: number) =>
-        box([[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => panel.multiplyPoint(new vec3(x, y, 0))))
-      taken.push(
-        rect(-PANEL_HALF_WIDTH, PANEL_HALF_WIDTH, LINE_Y - 2, PANEL_TOP),
-        rect(-CONTROL_HALF_WIDTH, CONTROL_RIGHT, PANEL_BOTTOM, LINE_Y - 2)
-      )
+    if (this.panel.root.enabled) {
+      const panel = this.panel.root.getTransform().getWorldTransform()
+      const w = this.panel.halfWidth
+      const {top, bottom} = this.panel
+      taken.push(box([[-w, bottom], [w, bottom], [w, top], [-w, top]].map(([x, y]) => panel.multiplyPoint(new vec3(x, y, 0)))))
     }
     if (this.item.enabled) taken.push(facing(this.item.getTransform().getWorldPosition(), ITEM_RADIUS, ITEM_RADIUS))
     const nodes = this.map.list()
@@ -1316,7 +1130,6 @@ export class Tiptoe extends BaseScriptComponent {
       }
       if (f.reach) {
         f.reach.material.mainPass.baseColor = tint(TEAL, 1 - t)
-        f.reach.faint.mainPass.baseColor = tint(TEAL, REACH_BEHIND * (1 - t))
       }
       f.prints.forEach((p) => {
         p.material.mainPass.baseColor = tint(TEAL, 0.95 * (1 - t))
@@ -1341,21 +1154,20 @@ export class Tiptoe extends BaseScriptComponent {
   }
 
   /**
-   * Where the arrow goes instead when its place is on the age control or its line: beside the
-   * control, on the side the target is. In camera space, 75 cm ahead.
+   * Where the arrow goes instead when its place is on the panel: beside it, on the side the target
+   * is. In camera space, 75 cm ahead.
    */
   private clearOfPanel(edge: vec3): vec2 | null {
-    if (!this.sliderHost.enabled) return null
+    if (!this.panel.root.enabled) return null
     const camera = this.camera.getSceneObject().getTransform().getInvertedWorldTransform()
-    const panel = camera.multiplyPoint(this.sliderHost.getTransform().getWorldPosition())
+    const panel = camera.multiplyPoint(this.panel.root.getTransform().getWorldPosition())
     if (panel.z >= 0) return null
-    const x = (panel.x * 75) / -panel.z
-    const y = (panel.y * 75) / -panel.z
-    const k = (this.sliderHost.getTransform().getWorldScale().x * 75) / -panel.z
-    const on =
-      Math.abs(edge.x - x) < PANEL_HALF_WIDTH * k + 2 && edge.y > y + (PANEL_BOTTOM - 2) * k && edge.y < y + (PANEL_TOP + 2) * k
-    if (!on) return null
-    return new vec2(edge.x < x ? x - CONTROL_HALF_WIDTH * k - 4 : x + CONTROL_RIGHT * k + 4, y - k)
+    const k = 75 / -panel.z
+    const x = panel.x * k
+    const y = panel.y * k
+    const halfWidth = this.panel.halfWidth * k
+    if (Math.abs(edge.x - x) >= halfWidth + 2 || edge.y >= y + this.panel.top * k + 2 || edge.y <= y + this.panel.bottom * k - 2) return null
+    return new vec2(edge.x < x ? x - halfWidth - 4 : x + halfWidth + 4, y)
   }
 
   /** Arrow at the edge of view towards the point, with one tap from that direction. */
@@ -1396,11 +1208,8 @@ export class Tiptoe extends BaseScriptComponent {
       this.regroup()
       this.recheck()
       this.updateMap()
-      this.keepMapPanelClear()
-    }
-    if (this.commitPending && !this.slider.isDragging) {
-      this.commitPending = false
-      this.commitAge()
+      // Footprints and labels move under it: look again, but never while it is being used.
+      if (this.panelTarget && !this.panel.inUse()) this.placePanel(false)
     }
 
     let offView = this.walk(now)
@@ -1415,45 +1224,28 @@ export class Tiptoe extends BaseScriptComponent {
       }
     }
     this.pointAt(offView, target)
-    // The control never moves under the user's hand.
-    if (!this.controlInUse()) {
-      if (this.state === "map" || this.state === "ready") this.followMapPanel()
-      else if (this.sliderHost.enabled) this.layoutPanel()
-    }
-    this.clearReach()
-
+    if (this.state === "looking") this.say(LINE_LOOK)
+    else if (this.state === "ready") this.say(LINE_PINCH)
+    // It never moves under the user's hand.
+    if (!this.panel.inUse()) this.followPanel()
+    this.pulse(now)
     const back = this.camera.getSceneObject().getTransform().getWorldRotation().multiplyVec3(vec3.forward())
     this.map.tick(now, this.eye(), back.uniformScale(-1))
     this.updateFading(now)
     this.updateClimbs(now)
-    this.placeLine()
   }
 
   // ---------------------------------------------------------------- text
 
   private say(text: string): void {
-    this.line.text = text
-    this.line.getSceneObject().enabled = text.length > 0
-    this.placeLine()
+    if (this.panel.status !== text) this.panel.say(text)
+    this.panel.root.enabled = text.length > 0 || this.panel.controls
   }
 
-  /** One line: above the age control once there is one, before that low in view. */
-  private placeLine(): void {
-    if (this.state === "looking" || this.state === "ready") {
-      this.line.text = this.state === "looking" ? LINE_LOOK : LINE_PINCH
-      this.line.getSceneObject().enabled = true
-    }
-    const line = this.line.getSceneObject().getTransform()
-    if (this.sliderHost.enabled) {
-      const panel = this.sliderHost.getTransform()
-      line.setWorldPosition(panel.getWorldTransform().multiplyPoint(new vec3(0, LINE_Y, 0)))
-      line.setWorldRotation(panel.getWorldRotation())
-      line.setWorldScale(panel.getWorldScale())
-    } else {
-      const head = this.camera.getSceneObject().getTransform()
-      line.setWorldPosition(head.getWorldTransform().multiplyPoint(new vec3(0, -12, -PANEL_AHEAD)))
-      line.setWorldRotation(head.getWorldRotation())
-      line.setWorldScale(vec3.one())
-    }
+  /** A gentle breath in the ring's light; it never changes size. Steady while aimed at. */
+  private pulse(now: number): void {
+    if (!this.item.enabled) return
+    const level = this.itemHovered ? 1 : 0.82 + 0.18 * Math.sin(now * Math.PI)
+    this.ringMaterial.mainPass.baseColor = tint(TEAL, level)
   }
 }

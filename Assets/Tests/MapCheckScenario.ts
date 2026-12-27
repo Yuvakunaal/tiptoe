@@ -38,6 +38,7 @@ export class MapCheckScenario extends Scenario {
     expect(lens.routeKind).toBe("climb")
     expect(lens.lineText).toBe(climbLine(lens.routeIds.length))
     expect(lens.handprintVisible).toBe(true)
+    await d.panelClear("climb")
 
     await finger.trigger(await d.control("ItemTarget"))
     await waitUntil(() => lens.phase === "relocating", 2000, () => "lifted")
@@ -51,7 +52,8 @@ export class MapCheckScenario extends Scenario {
       10000,
       () => `no route at 18 months; got ${lens.phase}, ${lens.routeKind}, "${lens.lineText}"`
     )
-    await d.slideTo(1)
+    await d.panelClear("no route")
+    await d.pickAge(36)
     await waitUntil(() => lens.currentAge === 36 && lens.routeKind === "climb", 2000, () => "a climb at 36")
     await watchWalk()
 

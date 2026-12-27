@@ -112,8 +112,9 @@ export class MapScenario extends Scenario {
       .children.filter((o) => o.enabled && !o.name.startsWith("Tap"))
       .map((o) => o.name)
       .sort()
-    expect(shown.join(), "nothing else on show").toBe("AgeSliderPanel,ClimbMap,MessageLine")
+    expect(shown.join(), "nothing else on show").toBe("ClimbMap,Panel")
     expect(lens.printCount).toBe(0)
+    await d.panelClear("map")
     expect(lens.lineText).toBe(mapLine(lens.mapNodes().length))
   }
 }

@@ -9,13 +9,14 @@ export async function mapShot(age: 18 | 24 | 36, animating: boolean = false): Pr
   await m.mapDrawn()
   await sleep(4000)
   if (age !== 18) {
-    await d.slideTo(age === 24 ? 0.5 : 1)
+    await d.pickAge(age)
     await waitUntil(() => d.lens().currentAge === age, 2000, () => age + " months")
   }
   await m.mapDrawn()
   // The Preview stops drawing when a scenario ends, so this freezes the frame.
+  d.hideBanner()
   await sleep(animating ? 200 : 4000)
-  print("[Tiptoe shot] map " + age + ": " + m.describe())
+  print("[Tiptoe shot] map " + age + " behind panel=" + d.lens().panelCovers() + " " + m.describe())
 }
 
 /** After pinching "Check an item". */
@@ -23,7 +24,9 @@ export async function checkShot(): Promise<void> {
   await m.mapDrawn()
   await sleep(4000)
   await d.checkMode(new d.Finger())
+  d.hideBanner()
   await sleep(3000)
+  print("[Tiptoe shot] pinch a spot behind panel=" + d.lens().panelCovers())
 }
 
 /** A step near the middle of the view moved away, one with something depending on it if there is one. */
@@ -39,6 +42,8 @@ export async function movedMapShot(): Promise<void> {
   const finger = new d.Finger()
   await finger.trigger(target.getComponent(Interactable.getTypeName()) as Interactable)
   await finger.trigger(await d.control("MoveButton"))
+  d.hideBanner()
   await sleep(4000)
+  print("[Tiptoe shot] map moved behind panel=" + d.lens().panelCovers())
   print("[Tiptoe shot] moved #" + node.id + ": " + m.describe())
 }

@@ -16,7 +16,7 @@ export class AgeScenario extends Scenario {
     expect(d.lens().printCount).toBe(0)
     expect(d.lens().handprintVisible).toBe(false)
 
-    await d.slideTo(1)
+    await d.pickAge(36)
     await waitUntil(() => d.lens().currentAge === 36, 2000, () => "36 months")
     expect(d.lens().routeKind, "36 months").toBe("floor")
     await d.walkDone()
@@ -25,7 +25,7 @@ export class AgeScenario extends Scenario {
     expect(d.lens().printSteps().every((s) => s.on === 0), "no climb is shown").toBe(true)
     expect(d.lens().handprintVisible).toBe(true)
 
-    await d.slideTo(0)
+    await d.pickAge(18)
     await waitUntil(() => d.lens().currentAge === 18, 2000, () => "18 months again")
     await waitUntil(() => d.lens().printCount === 0 && d.lens().lineText === LINE_NO_ROUTE, 2000, () => "rechecked")
   }

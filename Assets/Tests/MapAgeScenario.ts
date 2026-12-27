@@ -17,9 +17,9 @@ export class MapAgeScenario extends Scenario {
     const room = await m.mapDrawn()
     await sleep(3000)
     expect(d.lens().panelCovers(), "covered at 18 months").toBe(0)
-    for (const [knob, age] of [[0.5, 24], [1, 36], [0, 18]] as const) {
+    for (const age of [24, 36, 18] as const) {
       const before = getTime()
-      await d.slideTo(knob)
+      await d.pickAge(age)
       await waitUntil(() => d.lens().currentAge === age, 2000, () => age + " months")
       const changed = getTime()
       await m.mapDrawn(4000)

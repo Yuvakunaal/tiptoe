@@ -12,7 +12,7 @@ export class BasicFlowScenario extends Scenario {
     await d.answerAndFirstPrint(released)
     expect(d.lens().sliderVisible).toBe(true)
     await d.walkDone()
-    await d.slideTo(0.5)
+    await d.pickAge(24)
     await waitUntil(() => d.lens().currentAge === 24, 2000, () => "24 months")
     await waitUntil(() => d.lens().printCount > 0, 2000, () => "prints for 24 months")
     await d.walkDone()

@@ -2,12 +2,14 @@
 import {sleep, waitUntil} from "Leaf.lspkg/Utils/common/Utils"
 import * as d from "./TiptoeDriver"
 
-export async function shot(age: 18 | 24 | 36, spot: "shot" | "video" = "shot"): Promise<void> {
+export async function shot(age: 18 | 24 | 36, spot: "shot" | "video" | "age" = "shot"): Promise<void> {
   const room = await d.room()
   await d.hideAt(new d.Finger(), room[spot])
   if (age !== 18) {
-    await d.slideTo(age === 24 ? 0.5 : 1)
+    await d.pickAge(age)
     await waitUntil(() => d.lens().currentAge === age, 2000, () => age + " months")
+    // The Lens answers again for the new age.
+    await sleep(1500)
   }
   await waitUntil(() => d.lens().routeKind !== "looking", 10000, () => "an answer")
   await d.walkDone()
@@ -34,5 +36,6 @@ export async function moveShot(press: boolean): Promise<void> {
 
 /** The Preview stops drawing when a scenario ends: let fades and glows finish first. */
 function settle(): Promise<void> {
-  return sleep(2500)
+  d.hideBanner()
+  return sleep(2500).then(() => print("[Tiptoe shot] behind panel=" + d.lens().panelCovers()))
 }
