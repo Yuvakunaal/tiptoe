@@ -1,7 +1,7 @@
 import {Scenario} from "Leaf.lspkg/Scenarios/scenario/Scenario"
 import {expect} from "Leaf.lspkg/Utils/common/Expect"
 import {sleep, waitUntil} from "Leaf.lspkg/Utils/common/Utils"
-import {RULES} from "../Scripts/RouteLogic"
+import {RULES, upLine} from "../Scripts/RouteLogic"
 import {LEVEL_COLORS, reachLine} from "../Scripts/MapView"
 import * as d from "./TiptoeDriver"
 import * as m from "./MapDriver"
@@ -66,10 +66,15 @@ export class MapLevelsScenario extends Scenario {
         expect(m.offView(n.foot) <= 4, "label " + m.offView(n.foot).toFixed(1) + " degrees from the middle").toBe(true)
         const s = d.lens().mapSurfaces().find((k) => k.id === n.id)!
         const label = n.label.getSceneObject().getTransform().getWorldPosition()
-        const above = label.y - (d.lens().floorHeight! + s.h)
-        expect(above > 19 && above < 25, "label " + above.toFixed(0) + " cm above the surface").toBe(true)
+        // It stands beside the badge of this step: close, not on it, and whole on the display.
+        const badge = d.lens().badgeAt(n.id)!
+        const far = Math.max(1, label.distance(d.cameraObject().getTransform().getWorldPosition()) / 130)
+        const apart = label.distance(badge) / far
+        expect(apart > 5 && apart < 18, "label " + apart.toFixed(0) + " cm from its badge").toBe(true)
+        expect(d.lens().labelInView(n), "the label whole on the display").toBe(true)
         expect(d.lens().panelInView(), "the whole panel in view while looking at #" + n.id).toBe(true)
-        expect(n.label.text).toBe(reachLine(Math.round(s.h + RULES[24].reach)))
+        const up = Math.round(Math.max(0, n.climb.to.h - n.climb.from.h))
+        expect(n.label.text).toBe(upLine(up, RULES[24].maxStep) + "\n" + reachLine(Math.round(s.h + RULES[24].reach)))
         // A small movement of the head keeps it.
         lookAt(n.foot.add(new vec3(3, 0, 0)))
         await sleep(200)

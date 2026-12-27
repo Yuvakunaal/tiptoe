@@ -1,7 +1,7 @@
 import {Scenario} from "Leaf.lspkg/Scenarios/scenario/Scenario"
 import {expect} from "Leaf.lspkg/Utils/common/Expect"
 import {sleep, waitUntil} from "Leaf.lspkg/Utils/common/Utils"
-import {RULES} from "../Scripts/RouteLogic"
+import {RULES, upLine} from "../Scripts/RouteLogic"
 import {reachLine} from "../Scripts/MapView"
 import * as d from "./TiptoeDriver"
 import * as m from "./MapDriver"
@@ -33,7 +33,8 @@ export class MapAgeScenario extends Scenario {
       for (const n of nodes) {
         const s = d.lens().mapSurfaces().find((k) => k.id === n.id)!
         expect(n.start >= before, "drawn again").toBe(true)
-        expect(n.label.text).toBe(reachLine(Math.round(s.h + RULES[age].reach)))
+        const up = Math.round(Math.max(0, n.climb.to.h - n.climb.from.h))
+        expect(n.label.text).toBe(upLine(up, RULES[age].maxStep) + "\n" + reachLine(Math.round(s.h + RULES[age].reach)))
       }
       await sleep(1000)
       expect(d.lens().panelInView(), "in view at " + age + " months").toBe(true)

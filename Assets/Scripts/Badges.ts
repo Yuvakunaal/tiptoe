@@ -1,19 +1,16 @@
-// Numbered badges on the climbs. Only the step being looked at says how far up it is.
+// Numbered badges on the climbs. In "Check an item" the step being looked at also says how far up it
+// is; on the map that is part of the surface's label, which stands beside the badge.
 import {upLine} from "./RouteLogic"
 import * as Shapes from "./Shapes"
 
-const RADIUS = 3.2
+export const RADIUS = 3.2
 /** A badge stands this far above where its climb lands, and its line this far above the badge (cm). */
 const LIFT = 8
 const LINE_ABOVE = 6.5
 const POP_SECONDS = 0.25
-/** Half the size of the "up N cm" line (cm). */
-const LINE_HALF_WIDTH = 17
-const LINE_HALF_HEIGHT = 2.5
 /** A badge this near the middle of the view is the step being looked at (degrees). */
 const LOOK = 8
 
-export type Avoid = {at: vec3; halfWidth: number; halfHeight: number}
 export type Step = {key: string; at: vec3; number: number; up: number; limit: number}
 type Badge = {obj: SceneObject; number: Text; born: number; step: Step}
 
@@ -36,8 +33,11 @@ export class Badges {
     this.line.getSceneObject().enabled = false
   }
 
-  /** The badges that should be on show now; new ones pop in. */
-  tick(steps: Step[], now: number, eye: vec3, forward: vec3, avoid: Avoid | null = null): void {
+  /**
+   * The badges that should be on show now; new ones pop in. One that the edge of the display would
+   * cut is hidden.
+   */
+  tick(steps: Step[], now: number, eye: vec3, forward: vec3, whole: (at: vec3, radius: number) => boolean, line: boolean): void {
     const wanted = new Set(steps.map((s) => s.key))
     this.badges.forEach((b, key) => {
       if (wanted.has(key)) return
@@ -50,7 +50,6 @@ export class Badges {
       if (!badge) this.badges.set(step.key, (badge = this.build(step, now)))
       badge.step = step
       let at = step.at.add(new vec3(0, LIFT, 0))
-      if (avoid) at = below(avoid, at, eye, RADIUS * scaleFor(eye, at))
       at = apart(at, placed, eye)
       placed.push(at)
       const t = badge.obj.getTransform()
@@ -60,14 +59,28 @@ export class Badges {
       const k = Math.min(1, (now - badge.born) / POP_SECONDS)
       const pop = k + Math.sin(k * Math.PI) * 0.3
       t.setWorldScale(vec3.one().uniformScale(Math.max(0.01, pop) * scaleFor(eye, at)))
+      badge.obj.enabled = whole(at, RADIUS * scaleFor(eye, at))
     }
-    this.look(eye, forward, avoid)
+    this.look(eye, forward, line)
+  }
+
+  /** Where a climb's badge stands, if it has one. */
+  at(key: string): vec3 | null {
+    const badge = this.badges.get(key)
+    return badge ? badge.obj.getTransform().getWorldPosition() : null
+  }
+
+  /** Where the badges on show stand. */
+  shown(): vec3[] {
+    const all: vec3[] = []
+    this.badges.forEach((b) => b.obj.enabled && all.push(b.obj.getTransform().getWorldPosition()))
+    return all
   }
 
   /** World positions and radii, for keeping the panel off them. */
   marks(): {at: vec3; radius: number}[] {
     const marks: {at: vec3; radius: number}[] = []
-    this.badges.forEach((b) => marks.push({at: b.obj.getTransform().getWorldPosition(), radius: RADIUS + 1}))
+    this.shown().forEach((at) => marks.push({at, radius: RADIUS + 1}))
     if (this.line.getSceneObject().enabled) marks.push({at: this.line.getSceneObject().getTransform().getWorldPosition(), radius: 10})
     return marks
   }
@@ -91,43 +104,25 @@ export class Badges {
     return {obj, number, born: now, step}
   }
 
-  private look(eye: vec3, forward: vec3, avoid: Avoid | null): void {
+  private look(eye: vec3, forward: vec3, line: boolean): void {
     const off = (b: Badge) =>
       Math.acos(MathUtils.clamp(b.obj.getTransform().getWorldPosition().sub(eye).normalize().dot(forward), -1, 1)) * MathUtils.RadToDeg
     let best: Badge | null = null
     this.badges.forEach((b) => {
       if (!best || off(b) < off(best)) best = b
     })
-    this.looked = best && off(best) <= LOOK ? best : null
+    this.looked = line && best && off(best) <= LOOK ? best : null
     const obj = this.line.getSceneObject()
     obj.enabled = !!this.looked
     if (!this.looked) return
     this.line.text = upLine(this.looked.step.up, this.looked.step.limit)
     const badge = this.looked.obj.getTransform().getWorldPosition()
     const lift = new vec3(0, LINE_ABOVE * scaleFor(eye, this.looked.step.at), 0)
-    let at = badge.add(lift)
-    // Where it would run into the label above a surface, it goes under its badge.
-    if (avoid && below(avoid, at, eye, LINE_HALF_HEIGHT, LINE_HALF_WIDTH) !== at) at = below(avoid, badge.sub(lift), eye, LINE_HALF_HEIGHT, LINE_HALF_WIDTH)
+    const at = badge.add(lift)
     obj.getTransform().setWorldPosition(at)
     obj.getTransform().setWorldRotation(quat.lookAt(eye.sub(at).normalize(), vec3.up()))
     obj.getTransform().setWorldScale(vec3.one().uniformScale(scaleFor(eye, at)))
   }
-}
-
-/** A badge that would be seen over the label moves to just under it. */
-function below(label: Avoid, at: vec3, eye: vec3, radius: number, halfWidth: number = radius): vec3 {
-  const out = label.at.sub(eye).normalize()
-  const right = out.cross(vec3.up()).normalize()
-  const up = right.cross(out)
-  const ray = at.sub(eye)
-  const t = label.at.sub(eye).dot(out) / ray.dot(out)
-  if (!(t > 0)) return at
-  const offset = eye.add(ray.uniformScale(t)).sub(label.at)
-  const x = offset.dot(right)
-  const y = offset.dot(up)
-  const r = radius * t
-  if (Math.abs(x) >= label.halfWidth + halfWidth * t || Math.abs(y) >= label.halfHeight + r) return at
-  return at.add(up.uniformScale((-(label.halfHeight + r) - y) / t))
 }
 
 /** Steps a badge sideways until it is not seen over one already placed. */

@@ -5,10 +5,10 @@ import {IK} from "InteractionKit.lspkg/IK"
 import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
 import {InteractorInputType, InteractorTriggerType} from "InteractionKit.lspkg/Core/Interactor/Interactor"
 import {Bounds, Panel, makeButton, paint} from "./Panel"
-import {Badges, Step as Badge} from "./Badges"
+import {Badges, RADIUS as BADGE_RADIUS, Step as Badge} from "./Badges"
 import {Age, Item, Route, Step, Top, CLIMB_FROM, climbMap, findRoute, stepRises, nothingLine, nearest, planSteps, smoothOutline, walkEnd} from "./RouteLogic"
 import {Climb, TEAL, PALE, arcPath, buildClimb, moveDots, pointFor, yawFor, tint, growArc, ARC_DRAW} from "./Draw"
-import {MapView, Node} from "./MapView"
+import {MapView, Node, LABEL_HALF_WIDTH, LABEL_HALF_HEIGHT} from "./MapView"
 import {CELL, Found, Grid, SAME_HEIGHT, floorOf, keepRecent} from "./Surfaces"
 import * as Shapes from "./Shapes"
 
@@ -35,7 +35,7 @@ const ITEM_MARGIN_X = 0.09
 const ITEM_MARGIN_Y = 0.04
 /** The panel hangs in the top-left corner of the view, this deep and this far inside its edges (cm). */
 const PANEL_AHEAD = 100
-const PANEL_INSET = 2
+const PANEL_INSET = 0.5
 /** The corner of the display, as fractions of the camera image from its left and top. */
 const DISPLAY_LEFT = 0
 const DISPLAY_TOP = 0
@@ -47,7 +47,7 @@ export const LINE_LOOK = "Look around\nincluding the floor"
 export const LINE_PINCH = "Pinch a spot"
 export const LINE_CHECK = "Check an item"
 export const LINE_BACK = "Back to map"
-export const mapLine = (n: number) => `Can climb onto\n${n} surface${n === 1 ? "" : "s"}`
+export const mapLine = (n: number) => `${n} surface${n === 1 ? "" : "s"}\nReachable by climbing`
 /** No "nothing to climb" until the floor has been seen this long (s). */
 const NOTHING_AFTER = 3
 export const LINE_NEW_SPOT = "Pinch a new spot"
@@ -56,7 +56,7 @@ export const LINE_NO_ROUTE = "No route found\nin what you\nscanned"
 export const LINE_FROM_FLOOR = "Within reach\nfrom the floor"
 export const LINE_MOVE = "Move this away"
 export const LINE_MOVED = "Moved away"
-export const climbLine = (steps: number) => `Reachable by\nclimbing: ${steps} step${steps === 1 ? "" : "s"}`
+export const climbLine = (steps: number) => `${steps} step${steps === 1 ? "" : "s"}\nReachable by climbing`
 
 /** The dotted line from the last footprint up to the item: dot radius and spacing (cm). */
 const REACH_DOT_RADIUS = 1
@@ -180,6 +180,16 @@ export class Tiptoe extends BaseScriptComponent {
   }
   get stepNumbers(): number[] {
     return this.badges.numbers()
+  }
+  /** Where a surface's badge stands. */
+  badgeAt(id: number): vec3 | null {
+    return this.badges.at("map" + id)
+  }
+  /** All four corners of a surface's label are on the display. */
+  labelInView(node: Node): boolean {
+    const t = node.label.getSceneObject().getTransform()
+    const k = t.getWorldScale().x
+    return this.onDisplay(this.facing(t.getWorldPosition(), LABEL_HALF_WIDTH * k, LABEL_HALF_HEIGHT * k))
   }
   get riseLine(): string {
     return this.badges.rise
@@ -313,7 +323,8 @@ export class Tiptoe extends BaseScriptComponent {
       this.getSceneObject(),
       this.flat,
       (obj, step, at) => this.makeStep(obj, step, at),
-      (at) => this.tap(at)
+      (at) => this.tap(at),
+      (node) => this.labelSpot(node)
     )
     const module = require("LensStudio:WorldQueryModule") as WorldQueryModule
     this.session = module.createHitTestSession()
@@ -562,7 +573,7 @@ export class Tiptoe extends BaseScriptComponent {
     const camera = this.camera.getSceneObject().getTransform()
     const through = this.camera.screenSpaceToWorldSpace(new vec2(DISPLAY_LEFT, DISPLAY_TOP), PANEL_AHEAD)
     const local = camera.getInvertedWorldTransform().multiplyPoint(through)
-    // The corner of the view on the flat PANEL_AHEAD deep, then 2 cm in from it.
+    // The corner of the display on the flat PANEL_AHEAD deep, then just in from it.
     const corner = local.uniformScale(PANEL_AHEAD / -local.z).add(new vec3(PANEL_INSET, -PANEL_INSET, 0))
     const t = this.panel.root.getTransform()
     t.setWorldPosition(camera.getWorldTransform().multiplyPoint(corner))
@@ -1048,7 +1059,7 @@ export class Tiptoe extends BaseScriptComponent {
     for (const n of nodes) {
       // The label, when it is this surface's.
       const label = n.label.getSceneObject()
-      if (label.enabled) taken.push(facing(label.getTransform().getWorldPosition(), 30, 6))
+      if (label.enabled) taken.push(facing(label.getTransform().getWorldPosition(), 12, 3))
     }
     for (const c of nodes.map((n) => n.climb).concat(this.climbs)) {
       for (let k = 0; k <= 10; k++) taken.push(facing(c.path(k / 10), 3, 3))
@@ -1222,9 +1233,79 @@ export class Tiptoe extends BaseScriptComponent {
     const back = this.camera.getSceneObject().getTransform().getWorldRotation().multiplyVec3(vec3.forward())
     this.map.tick(now, this.eye(), back.uniformScale(-1))
     for (const climb of this.climbs) growArc(climb, now)
-    this.badges.tick(this.badgeSteps(now), now, this.eye(), back.uniformScale(-1), this.state === "map" ? this.map.labelBox : null)
+    this.badges.tick(
+      this.badgeSteps(now),
+      now,
+      this.eye(),
+      back.uniformScale(-1),
+      (at, radius) => this.onDisplay(this.facing(at, radius, radius)),
+      this.state !== "map"
+    )
     this.updateFading(now)
     this.updateClimbs(now)
+  }
+
+  // ---------------------------------------------------------------- labels and badges
+
+  /** The corners of a rectangle facing the eye, centred on a point. */
+  private facing(at: vec3, halfWidth: number, halfHeight: number): vec3[] {
+    const out = this.eye().sub(at).normalize()
+    const right = vec3.up().cross(out).normalize()
+    const up = out.cross(right)
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) =>
+      at.add(right.uniformScale(x * halfWidth)).add(up.uniformScale(y * halfHeight))
+    )
+  }
+
+  private onDisplay(corners: vec3[]): boolean {
+    return corners.every((p) => this.inView(p, 0))
+  }
+
+  private screenBox(points: vec3[]): {x0: number; x1: number; y0: number; y1: number} {
+    const screen = points.map((p) => this.camera.worldSpaceToScreenSpace(p))
+    const xs = screen.map((p) => p.x)
+    const ys = screen.map((p) => p.y)
+    return {x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys)}
+  }
+
+  /**
+   * Beside a surface's badge: right of it, or else left, under or over it, wherever the label is whole
+   * on the display and meets neither the panel nor another badge.
+   */
+  private labelSpot(node: Node): vec3 {
+    const eye = this.eye()
+    const badge = this.badges.at("map" + node.id) || node.climb.path(1).add(new vec3(0, 8, 0))
+    const out = eye.sub(badge).normalize()
+    const right = vec3.up().cross(out).normalize()
+    const up = out.cross(right)
+    const radius = BADGE_RADIUS * Math.max(1, eye.distance(badge) / 180)
+    const scale = Math.max(1, eye.distance(badge) / 130)
+    const halfWidth = LABEL_HALF_WIDTH * scale
+    const halfHeight = LABEL_HALF_HEIGHT * scale
+    const aside = radius + 1 + halfWidth
+    const over = radius + 1 + halfHeight
+    const spots = [
+      badge.add(right.uniformScale(aside)),
+      badge.sub(right.uniformScale(aside)),
+      badge.sub(up.uniformScale(over)),
+      badge.add(up.uniformScale(over)),
+    ]
+    const taken = this.badges.shown().filter((at) => at.distance(badge) > 1)
+    const boxes = taken.map((at) => this.screenBox(this.facing(at, radius, radius)))
+    if (this.panel.root.enabled) {
+      const t = this.panel.root.getTransform().getWorldTransform()
+      const b = this.panel.bounds
+      boxes.push(this.screenBox([[b.left, b.bottom], [b.right, b.top]].map(([x, y]) => t.multiplyPoint(new vec3(x, y, 0)))))
+    }
+    const faults = (at: vec3) => {
+      const corners = this.facing(at, halfWidth, halfHeight)
+      const own = this.screenBox(corners)
+      const met = boxes.filter((b) => own.x0 < b.x1 && own.x1 > b.x0 && own.y0 < b.y1 && own.y1 > b.y0).length
+      return met + (this.onDisplay(corners) ? 0 : 10)
+    }
+    let best = spots[0]
+    for (const spot of spots) if (faults(spot) < faults(best)) best = spot
+    return best
   }
 
   // ---------------------------------------------------------------- text

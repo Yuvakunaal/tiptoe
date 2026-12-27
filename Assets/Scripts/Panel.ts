@@ -9,34 +9,52 @@ import {RoundedRectangleVisual} from "UIKit.lspkg/Scripts/Visuals/RoundedRectang
 import {AGES, Age} from "./RouteLogic"
 import * as Shapes from "./Shapes"
 
-const PAD = 2
+const PAD = 1
 export const PILL_WIDTH = 7
 export const PILL_HEIGHT = 4
 const GAP = 1
 export const PANEL_WIDTH = 2 * PILL_WIDTH + GAP + 2 * PAD
 const MINUS = 3
 const GEAR = 5
-/** Height of one line of status (cm), and the most lines there are. */
-const LINE_HEIGHT = 1.6
-const MAX_LINES = 3
-/** The status stands beside the minus button, from here to 1 cm short of the right edge. */
+/** The header: a large first line and smaller ones under it. Heights of a line of each (cm). */
+const TITLE_SIZE = 100
+const LONG_TITLE_SIZE = 66
+/** A first line longer than this is drawn at the smaller size, to fit. */
+const LONG_TITLE = 11
+const SUB_SIZE = 50
+/** Under a long first line the others are a message of their own, and drawn as large as fits. */
+const LONG_SUB_SIZE = 57
+const TITLE_LINE = 2.4
+const LONG_TITLE_LINE = 1.7
+const SUB_LINE = 1.3
+const LONG_SUB_LINE = 1.5
+const MAX_SUB_LINES = 2
+/** The header stands beside the minus button, from here to half a cm short of the right edge. */
 const TEXT_LEFT = PAD + MINUS + 0.5
-const TEXT_RIGHT = PANEL_WIDTH - 1
-const TEXT_SIZE = 66
+const TEXT_RIGHT = PANEL_WIDTH - 0.5
 const SMALL_SIZE = 56
 const RADIUS = 2.5
 const SHRINK_SECONDS = 0.25
 
 const LIGHT = new vec4(1, 1, 1, 1)
+/** Text on the chosen age's pill, which is nearly white. */
+const INK = new vec4(0, 0.16, 0.14, 1)
 /** The one accent: a teal deep enough to carry light text. */
 export const ACCENT = new vec4(0.03, 0.52, 0.48, 1)
 const ACCENT_HOVER = new vec4(0.06, 0.64, 0.59, 1)
 const ACCENT_PRESSED = new vec4(0.02, 0.4, 0.37, 1)
-// An additive display cannot block the room: the backing is as bright as light text allows.
-const BACKING = new vec4(0.27, 0.33, 0.4, 1)
+/** The chosen age: far the brightest thing on the panel, so it stands out from the other pills. */
+const CHOSEN = new vec4(0.72, 1, 0.94, 1)
+const CHOSEN_HOVER = new vec4(0.85, 1, 0.97, 1)
+const CHOSEN_PRESSED = new vec4(0.55, 0.85, 0.79, 1)
+// An additive display cannot block the room, only add light to it, and every bit added takes contrast
+// from the light text in a bright room. So the backing is kept deep.
+const BACKING = new vec4(0.24, 0.29, 0.36, 1)
 const RAISED = new vec4(0.44, 0.51, 0.6, 1)
 const RAISED_HOVER = new vec4(0.55, 0.63, 0.73, 1)
 const RAISED_PRESSED = new vec4(0.33, 0.39, 0.47, 1)
+
+const contentOf = new Map<Button, ReturnType<typeof addContentToElement>>()
 
 /** A UI Kit button in the panel's colours, with a clear hover (lighter, outlined) and press (darker, smaller). */
 export function makeButton(obj: SceneObject, size: vec3, text: string, textSize: number): Button {
@@ -50,19 +68,20 @@ export function makeButton(obj: SceneObject, size: vec3, text: string, textSize:
     const content = addContentToElement(obj, {text, textSize})
     content.useTextColorOverride = true
     content.textColorOverride = LIGHT
+    contentOf.set(button, content)
   }
   paint(button, false)
   return button
 }
 
-export function paint(button: Button, selected: boolean): void {
+export function paint(button: Button, selected: boolean, colors: vec4[] = [ACCENT, ACCENT_HOVER, ACCENT_PRESSED]): void {
   const visual = button.visual as RoundedRectangleVisual
   visual.defaultBaseType = "Color"
   visual.hoveredBaseType = "Color"
   visual.triggeredBaseType = "Color"
-  visual.baseDefaultColor = selected ? ACCENT : RAISED
-  visual.baseHoveredColor = selected ? ACCENT_HOVER : RAISED_HOVER
-  visual.baseTriggeredColor = selected ? ACCENT_PRESSED : RAISED_PRESSED
+  visual.baseDefaultColor = selected ? colors[0] : RAISED
+  visual.baseHoveredColor = selected ? colors[1] : RAISED_HOVER
+  visual.baseTriggeredColor = selected ? colors[2] : RAISED_PRESSED
   visual.defaultHasBorder = false
   visual.hoveredHasBorder = true
   visual.hoveredBorderType = "Color"
@@ -94,10 +113,10 @@ export type PanelHandlers = {
 
 /** The answer in as few words as it takes, for under the gear. */
 export function shortAnswer(text: string): string {
-  const words = text.split("\n")
+  const lines = text.split("\n")
   if (text.indexOf("Nothing to climb") === 0) return "Nothing to climb"
-  if (text.indexOf("No route") === 0) return words[0]
-  return words.join(" ")
+  if (text.indexOf("No route") === 0 || lines[1] === "Reachable by climbing") return lines[0]
+  return lines.join(" ")
 }
 
 export class Panel {
@@ -111,14 +130,20 @@ export class Panel {
   private minus: SceneObject
   private gear: SceneObject
   private answer: Text
-  private statusText: Text
-  private pills = new Map<Age, {obj: SceneObject; button: Button}>()
+  private title: Text
+  private sub: Text
+  private pills = new Map<Age, {obj: SceneObject; button: Button; content: ReturnType<typeof addContentToElement>}>()
   private action: SceneObject
   private hasControls = false
   private small = false
   /** 0 open, 1 minimised. */
   private shrunk = 0
   private shown = ""
+  /** The answer under the gear: half its width, and the text that was measured. */
+  private answerHalf = 0
+  private measured = ""
+  /** The text on show a frame ago: a new one can only be measured the frame after. */
+  private seen = ""
 
   constructor(parent: SceneObject, private flat: Material, age: Age, handlers: PanelHandlers, actionText: string) {
     this.root = Shapes.child(parent, "Panel")
@@ -134,9 +159,10 @@ export class Panel {
     ;(back.getComponent("Component.RenderMeshVisual") as RenderMeshVisual).renderOrder = 40
     this.buildBlocker()
 
-    this.statusText = Shapes.label(this.full, "Status", "", TEXT_SIZE, vec3.zero())
+    this.title = Shapes.label(this.full, "Status", "", TITLE_SIZE, vec3.zero())
+    this.sub = Shapes.label(this.full, "StatusMore", "", SUB_SIZE, vec3.zero())
     this.answer = Shapes.label(this.mini, "Answer", "", SMALL_SIZE, vec3.zero())
-    for (const text of [this.statusText, this.answer]) {
+    for (const text of [this.title, this.sub, this.answer]) {
       text.textFill.color = LIGHT
       text.renderOrder = 50
     }
@@ -145,7 +171,7 @@ export class Panel {
       const obj = Shapes.child(this.full, "Age" + a)
       const button = makeButton(obj, new vec3(PILL_WIDTH, PILL_HEIGHT, 1), a + " mo", 72)
       button.onTriggerUp.add(() => handlers.onAge(a))
-      this.pills.set(a, {obj, button})
+      this.pills.set(a, {obj, button, content: contentOf.get(button)!})
     })
 
     this.action = Shapes.child(this.full, "CheckButton")
@@ -181,10 +207,15 @@ export class Panel {
     return this.small
   }
 
-  /** Up to three lines, split at line breaks. */
+  /** A first, large line, and up to two small ones under it, split at line breaks. */
   say(text: string): void {
     this.shown = text
-    this.statusText.text = text
+    const lines = text.split("\n")
+    this.title.text = lines[0]
+    this.title.size = lines[0].length > LONG_TITLE ? LONG_TITLE_SIZE : TITLE_SIZE
+    this.sub.text = lines.slice(1).join("\n")
+    this.sub.size = lines[0].length > LONG_TITLE ? LONG_SUB_SIZE : SUB_SIZE
+    this.sub.getSceneObject().enabled = lines.length > 1
     this.answer.text = shortAnswer(text)
     this.layout()
   }
@@ -199,7 +230,10 @@ export class Panel {
   }
 
   setAge(age: Age): void {
-    this.pills.forEach((p, a) => paint(p.button, a === age))
+    this.pills.forEach((p, a) => {
+      paint(p.button, a === age, [CHOSEN, CHOSEN_HOVER, CHOSEN_PRESSED])
+      p.content.textColorOverride = a === age ? INK : LIGHT
+    })
   }
 
   setActionText(text: string): void {
@@ -213,8 +247,7 @@ export class Panel {
 
   /** Shrinks into the gear, or grows back out of it. */
   tick(dt: number): void {
-    // The text's width is known a frame after it changes.
-    if (this.small) this.placeAnswer()
+    this.measureAnswer()
     const goal = this.small ? 1 : 0
     if (this.shrunk === goal) return
     const step = dt / SHRINK_SECONDS
@@ -225,33 +258,44 @@ export class Panel {
   /** What is on show now, from the top-left corner. */
   get bounds(): Bounds {
     if (this.small) {
-      const width = this.answer.text ? 2 * textHalfWidth(this.answer) : 0
-      return {left: 0, right: Math.max(GEAR, width), top: 0, bottom: -GEAR - 2}
+      return {left: 0, right: Math.max(GEAR, 2 * this.answerHalf), top: 0, bottom: -GEAR - 2}
     }
     return {left: 0, right: PANEL_WIDTH, top: 0, bottom: -this.height}
   }
 
-  /** How far the status reaches past the room for it (cm); 0 or less fits. */
+  /** How far the header reaches past the room for it (cm); 0 or less fits. */
   textOverflow(): number {
     if (!this.shown) return 0
-    const lines = this.shown.split("\n").length
-    const across = textHalfWidth(this.statusText) - this.textWidth / 2
-    return Math.max(across, (lines - MAX_LINES) * LINE_HEIGHT)
+    const across = [this.title, this.sub]
+      .filter((t) => t.getSceneObject().enabled && t.text)
+      .map((t) => textHalfWidth(t) - this.textWidth / 2)
+    return Math.max(...across, (this.subLines - MAX_SUB_LINES) * SUB_LINE)
   }
 
   private get textWidth(): number {
-    return TEXT_RIGHT - (this.hasControls ? TEXT_LEFT : 1)
+    return TEXT_RIGHT - (this.hasControls ? TEXT_LEFT : PAD)
   }
 
-  /** The row beside the minus button: as tall as the status needs, and never less than the button. */
+  private get subLines(): number {
+    return Math.max(0, this.shown.split("\n").length - 1)
+  }
+
+  private get titleLine(): number {
+    return !this.shown ? 0 : this.shown.split("\n")[0].length > LONG_TITLE ? LONG_TITLE_LINE : TITLE_LINE
+  }
+
+  private get subLine(): number {
+    return this.shown.split("\n")[0].length > LONG_TITLE ? LONG_SUB_LINE : SUB_LINE
+  }
+
+  /** The row beside the minus button: as tall as the header needs, and never less than the button. */
   private get block(): number {
-    const lines = this.shown ? this.shown.split("\n").length : 0
-    return Math.max(MINUS, lines * LINE_HEIGHT)
+    return Math.max(MINUS, this.titleLine + this.subLines * this.subLine)
   }
 
   private get height(): number {
     if (!this.hasControls) return this.block + 2 * PAD
-    // Padding, status, two rows of pills and the button, a gap between each.
+    // Padding, header, two rows of pills and the button, a gap between each.
     return PAD + this.block + 3 * (GAP + PILL_HEIGHT) + PAD
   }
 
@@ -283,7 +327,10 @@ export class Panel {
     this.minus.enabled = this.hasControls
     place(this.minus, PAD + MINUS / 2, -PAD - MINUS / 2)
     const textX = this.hasControls ? (TEXT_LEFT + TEXT_RIGHT) / 2 : PANEL_WIDTH / 2
-    place(this.statusText.getSceneObject(), textX, -PAD - this.block / 2, 0.3)
+    // The header's lines are centred together beside the button.
+    const top = -PAD - (this.block - this.titleLine - this.subLines * this.subLine) / 2
+    place(this.title.getSceneObject(), textX, top - this.titleLine / 2, 0.3)
+    place(this.sub.getSceneObject(), textX, top - this.titleLine - (this.subLines * this.subLine) / 2, 0.3)
     const rows = -PAD - this.block - GAP - PILL_HEIGHT / 2
     AGES.forEach((a, i) => {
       const obj = this.pills.get(a)!.obj
@@ -297,10 +344,24 @@ export class Panel {
     this.placeShrink()
   }
 
+  /** Only when the text has changed: measuring is rate limited. A hidden text cannot be measured. */
+  private measureAnswer(): void {
+    const text = this.answer.text
+    if (!this.answer.getSceneObject().enabled || !this.mini.enabled || text === this.measured) return
+    if (text !== this.seen) {
+      this.seen = text
+      return
+    }
+    const half = text ? textHalfWidth(this.answer) : 0
+    if (text && half <= 0) return
+    this.answerHalf = half
+    this.measured = text
+    this.placeAnswer()
+  }
+
   /** Under the gear, its left edge level with the gear's. */
   private placeAnswer(): void {
-    const half = this.answer.text ? textHalfWidth(this.answer) : 0
-    this.answer.getSceneObject().getTransform().setLocalPosition(new vec3(half, -GEAR - 1.2, 0.3))
+    this.answer.getSceneObject().getTransform().setLocalPosition(new vec3(this.answerHalf, -GEAR - 1.2, 0.3))
   }
 
   private placeShrink(): void {

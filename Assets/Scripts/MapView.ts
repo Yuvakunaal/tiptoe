@@ -1,6 +1,6 @@
 // Draws the climb map: a tree of footprints along the floor from one spot, then for every surface a
 // child can get onto, an arc and hands up to it and an outline tinted by level.
-import {Age, RULES, Reached, Step, Top, climbSteps, floorTree, inward, middleOf, smoothOutline} from "./RouteLogic"
+import {Age, RULES, Reached, Step, Top, climbSteps, floorTree, inward, middleOf, smoothOutline, stepRises, upLine} from "./RouteLogic"
 import * as Draw from "./Draw"
 import * as Shapes from "./Shapes"
 
@@ -17,16 +17,14 @@ const PRINT_GAP = 0.06
 const ARC_AFTER = 0.2
 const DONE_AFTER = 0.4
 const FADE = 0.4
-/** The label stands this far above its surface (cm): clear of the arcs, which rise 12. */
-const LABEL_ABOVE = 22
 /** Another surface takes the label once it is this much nearer the middle of the view (degrees). */
 const LABEL_HOLD = 4
 /** No label when even the nearest surface is this far from the middle of the view (degrees). */
 const LABEL_VIEW = 22
-const LABEL_SIZE = 160
+const LABEL_SIZE = 96
 /** Half the label's width and height at the scale of 1 it has up to 130 cm away. */
-const LABEL_HALF_WIDTH = 22
-const LABEL_HALF_HEIGHT = 3.5
+export const LABEL_HALF_WIDTH = 10.5
+export const LABEL_HALF_HEIGHT = 2.6
 /** A footprint this close to one already on the same surface is not drawn again (cm). */
 const APART = 11
 const RIM = 2.4
@@ -74,7 +72,9 @@ export class MapView {
     parent: SceneObject,
     private flat: Material,
     private onStep: (obj: SceneObject, step: Step, at: vec3) => void,
-    private onTap: (at: vec3) => void
+    private onTap: (at: vec3) => void,
+    /** Where a surface's label goes: beside the badge of its climb. */
+    private labelSpot: (node: Node) => vec3
   ) {
     this.root = Shapes.child(parent, "ClimbMap")
     this.trunkRoot = Shapes.child(this.root, "Trunk")
@@ -132,6 +132,7 @@ export class MapView {
       if (old) {
         this.settle(old, surface, r.from ? surfaceOf(r.from) : null, floorY, eye)
         this.shapeTint(old, surface, floorY)
+        this.write(old, surface, age)
         continue
       }
       const below = this.nodes.get(r.from)
@@ -139,9 +140,17 @@ export class MapView {
       const from = r.from ? surfaceOf(r.from) : null
       const node = this.build(r, surface, from, floorY, age, start, eye, at)
       node.animUntil = at + (r.level === highest ? LAST_ANIMATES : LEVEL_GAP)
+      this.write(node, surface, age)
       this.nodes.set(r.id, node)
     }
     this.growTrunk(floorY, start, time)
+  }
+
+  /** The label's two lines: how far up the last climb is, and how high hands reach from there. */
+  private write(node: Node, surface: Top, age: Age): void {
+    const rise = stepRises([node.takeOff.h, node.landing.h], age)[1]
+    const text = upLine(rise.up, rise.limit) + "\n" + reachLine(Math.round(surface.h + node.height))
+    if (node.label.text !== text) node.label.text = text
   }
 
   /** Redraws the floor tree where it changed. */
@@ -193,16 +202,9 @@ export class MapView {
     return marks
   }
 
-  /** Where the label on show is, and half its size, for badges to keep out of. */
-  get labelBox(): {at: vec3; halfWidth: number; halfHeight: number} | null {
-    if (!this.labelled) return null
-    const t = this.labelled.label.getSceneObject().getTransform()
-    const k = t.getWorldScale().x
-    return {at: t.getWorldPosition(), halfWidth: LABEL_HALF_WIDTH * k, halfHeight: LABEL_HALF_HEIGHT * k}
-  }
-
-  private labelSpot(node: Node): vec3 {
-    return node.foot.add(new vec3(0, LABEL_ABOVE - 1, 0))
+  /** The surface whose label is on show. */
+  get looked(): Node | null {
+    return this.labelled
   }
 
   private labelScale(eye: vec3, at: vec3): number {
@@ -260,7 +262,7 @@ export class MapView {
     const height = RULES[age].reach
     const foot = new vec3(middle.x, floorY + surface.h + 1, middle.z)
 
-    const label = Shapes.label(root, "ReachLabel", reachLine(Math.round(surface.h + height)), LABEL_SIZE, vec3.zero())
+    const label = Shapes.label(root, "ReachLabel", "", LABEL_SIZE, vec3.zero())
     // Arcs and outlines of surfaces behind it would otherwise run through the words.
     label.renderOrder = 30
     label.getSceneObject().enabled = false
@@ -322,9 +324,8 @@ export class MapView {
     const key = surface.cells.length + ":" + Math.round(surface.h)
     if (key === node.tintKey) return
     node.tintKey = key
-    // The measured height settles as the scan fills in: the label follows it.
+    // The measured height settles as the scan fills in.
     node.foot.y = floorY + surface.h + 1
-    node.label.text = reachLine(Math.round(surface.h + node.height))
     const outline = Shapes.outline(smoothOutline(surface.cells), floorY + surface.h + 0.4, RIM)
     const show = (obj: SceneObject, polys: Shapes.Poly[], material: Material, order: number) => {
       const visual = obj.getComponent("Component.RenderMeshVisual") as RenderMeshVisual
@@ -363,7 +364,7 @@ export class MapView {
     this.fade(time)
   }
 
-  /** One label at a time: over the reached surface nearest the middle of the view. */
+  /** One label at a time: for the reached surface nearest the middle of the view. */
   private placeLabel(eye: vec3, forward: vec3): void {
     const off = (n: Node) => Math.acos(MathUtils.clamp(n.foot.sub(eye).normalize().dot(forward), -1, 1)) * MathUtils.RadToDeg
     let best: Node | null = null

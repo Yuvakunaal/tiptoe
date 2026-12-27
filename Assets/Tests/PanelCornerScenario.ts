@@ -4,7 +4,7 @@ import {sleep, waitUntil} from "Leaf.lspkg/Utils/common/Utils"
 import * as d from "./TiptoeDriver"
 import * as m from "./MapDriver"
 
-/** The panel is compact and stays in the top-left corner, 2 cm in and 100 cm deep, wherever the head goes. */
+/** The panel is compact and stays in the top-left corner, half a cm in and 100 cm deep, wherever the head goes. */
 @component
 export class PanelCornerScenario extends Scenario {
   async run(): Promise<void> {
@@ -19,11 +19,11 @@ export class PanelCornerScenario extends Scenario {
     expect(size.y <= 24, "no more than 24 cm tall: " + size.y).toBe(true)
     expect(Math.abs(start.z - 100) < 0.5, "100 cm ahead: " + start.z).toBe(true)
     expect(start.x < 0 && start.y > 0, "top left").toBe(true)
-    // 2 cm out from its corner, up and to the left, is the corner of the view.
+    // Half a cm out from its corner, up and to the left, is the corner of the display.
     const transform = d.cameraObject().getTransform()
-    const out = transform.getWorldTransform().multiplyPoint(new vec3(start.x - 2, start.y + 2, -start.z))
+    const out = transform.getWorldTransform().multiplyPoint(new vec3(start.x - 0.5, start.y + 0.5, -start.z))
     const screen = lens.camera.worldSpaceToScreenSpace(out)
-    expect(screen.length < 0.01, "2 cm inside the edges: " + screen.x.toFixed(3) + ", " + screen.y.toFixed(3)).toBe(true)
+    expect(screen.length < 0.01, "0.5 cm inside the edges: " + screen.x.toFixed(3) + ", " + screen.y.toFixed(3)).toBe(true)
     expect(lens.panelInView(), "the whole panel in view").toBe(true)
     expect(lens.panelTextOverflow() <= 0, "text past its room by " + lens.panelTextOverflow()).toBe(true)
 
