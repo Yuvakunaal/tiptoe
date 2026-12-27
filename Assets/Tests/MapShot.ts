@@ -1,5 +1,6 @@
 // Not done criteria: these leave the map in a state for the Preview to be captured.
 import {sleep, waitUntil} from "Leaf.lspkg/Utils/common/Utils"
+import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
 import * as d from "./TiptoeDriver"
 import * as m from "./MapDriver"
 
@@ -15,4 +16,29 @@ export async function mapShot(age: 18 | 24 | 36, animating: boolean = false): Pr
   // The Preview stops drawing when a scenario ends, so this freezes the frame.
   await sleep(animating ? 200 : 4000)
   print("[Tiptoe shot] map " + age + ": " + m.describe())
+}
+
+/** After pinching "Check an item". */
+export async function checkShot(): Promise<void> {
+  await m.mapDrawn()
+  await sleep(4000)
+  await d.checkMode(new d.Finger())
+  await sleep(3000)
+}
+
+/** A step near the middle of the view moved away, one with something depending on it if there is one. */
+export async function movedMapShot(): Promise<void> {
+  await m.mapDrawn()
+  await m.steady()
+  const nodes = d.lens().mapNodes()
+  const parents = nodes.filter((n) => nodes.some((k) => k.from === n.id))
+  const from = parents.length ? parents : nodes
+  const node = from.sort((a, b) => m.offView(a.foot) - m.offView(b.foot))[0]
+  const step = node.prints.find((p) => p.step.on === node.id)!
+  const target = step.obj.children.find((o) => o.name === "StepTarget")!
+  const finger = new d.Finger()
+  await finger.trigger(target.getComponent(Interactable.getTypeName()) as Interactable)
+  await finger.trigger(await d.control("MoveButton"))
+  await sleep(4000)
+  print("[Tiptoe shot] moved #" + node.id + ": " + m.describe())
 }

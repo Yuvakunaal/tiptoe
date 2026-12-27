@@ -8,6 +8,13 @@ Each spot is x, height above the floor, z, in cm. Set the preview camera before 
 | Colorful Home | (-50, -80, -300) | (-67, 73, -359), table | (2, 103, -618), wall | (0, 155, -621), wall |
 | Sunlit Room | (0, -80, -300) | (0, 123, -500), wall above sideboard | (-271, 103, -280), side wall; camera looks at (-250, -90, -200) | (0, 172, -503), wall |
 
+## Climb map tests
+
+`m1` to `m4`, `m6` and the map screenshots use the "Camera looks at" pose above. `m5_check` in
+Colorful Home looks at (-50, -38, -300), so that both its table spot and the lamp are in view.
+Turning the camera from a test (tracking paused) does not work for a pinch: the scan then returns
+no surface.
+
 ## Video spots: no route at 18 months, a climb at 36
 
 Real scanned surfaces, no rule changes. Checked by the `video_spot` LEAF scenario.

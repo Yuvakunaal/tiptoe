@@ -1,4 +1,60 @@
-# Test results (2026-12-26, Lens Studio 5.26.0 Preview, no device)
+# Test results (2026-12-27, Lens Studio 5.26.0 Preview, no device)
+
+Spots and camera poses: test-spots.md. Unit tests (`node --test tests/route.test.ts`): 29 of 29.
+
+## Climb map (branch feat/climb-map)
+
+The Lens code was the same for every pass below. Some test helpers gained extra waiting between runs.
+
+| LEAF scenario | Done criterion | Colorful Home | Sunlit Room |
+|---|---|---|---|
+| m1_map | 1, map | pass | pass |
+| m2_levels | 2, levels and labels | pass | pass |
+| m3_age | 3, age | pass | pass |
+| m4_move | 4, move and restore | pass | pass |
+| m5_check | 5, check one item | pass | pass |
+| m6_hold | age control holds still | pass | pass |
+| c0_basic_flow | check-item journey | pass | pass |
+| c2_climb, c2_early_pinch | check item | pass, pass | pass, pass |
+| c3_age | check item | pass | pass |
+| c4_move_restore, c4_out_of_view_arrow | check item | pass, pass | pass, pass |
+| c5_hide_again | check item | pass | pass |
+| video_spot | video spot | pass | pass |
+
+### What the rooms cannot show
+- **No level 3 or higher** in either room. Levels 1 and 2 are tested; the level 3 tint is not seen.
+- **No surface differs by age** in either room: only the step limit changes the map (45 cm against
+  50 cm) and no stable surface falls between. The unit test with a 48 cm step covers it.
+- The old scan test (surfaces glow) was removed with the glow; `m1_map` replaces it.
+
+### Behaviour worth knowing
+- In the first 10 s or so the scan joins small patches to their neighbours. A drawing can go once,
+  after 3 s missing. In the runs logged, none came back.
+- Surface counts differ a little from one launch to the next.
+- The scan answers only for what is in view: a pinch or click on a spot out of view does nothing.
+  A normal mouse click on the Colorful Home lamp, looking at it, hid the item there.
+- Footprints walk on only while you look where the next one goes.
+
+### Test changes made while fixing
+- `m1_map` also watches for 10 s: a drawing may go only after 3 s missing, and none may come back.
+- `m4_move` and `m5_check` take their first list of surfaces once the map has held still (5 s and
+  12 s), because small patches are still being joined before then.
+- `m5_check` runs in Colorful Home from (-50, -38, -300) so the lamp is in view, and tilts down
+  while the footprints walk.
+
+### Screenshots (screenshots/climb-map/), judged by eye
+Each room at 18 and 36 months, after "Check an item", and with a step moved away. Not fixed:
+- Dotted lines and handprints run through the age control and the heading.
+- In Colorful Home the "hands reach" label sits on its own dotted line.
+- Some handprints are cut off at the top of the view.
+
+Each shot is a separate scan, so counts in two shots are not an age comparison.
+
+### Not checked
+- Anything on real glasses. Sound.
+- The simulated-hand check of the control was not repeated after the fix; `m6_hold` covers it.
+
+# Earlier: room-scan version (2026-12-26, branch feat/room-scan)
 
 Spots and camera poses: test-spots.md. Unit tests (`node --test tests/route.test.ts`): 20 of 20.
 

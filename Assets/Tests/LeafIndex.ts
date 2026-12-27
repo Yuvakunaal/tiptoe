@@ -11,6 +11,8 @@ import {MapAgeScenario} from "./MapAgeScenario"
 import {MapMoveScenario} from "./MapMoveScenario"
 import {MapCheckScenario} from "./MapCheckScenario"
 import {MapHoldScenario} from "./MapHoldScenario"
+import {MapShotCheckScenario} from "./MapShotCheckScenario"
+import {MapShotMovedScenario} from "./MapShotMovedScenario"
 import {SurveyScenario} from "./SurveyScenario"
 import {MapShot18Scenario} from "./MapShot18Scenario"
 import {MapShot24Scenario} from "./MapShot24Scenario"
@@ -55,6 +57,8 @@ export class LeafIndex extends BaseScriptComponent {
     {id: "map_shot_24", typename: MapShot24Scenario.getTypeName()},
     {id: "map_shot_36", typename: MapShot36Scenario.getTypeName()},
     {id: "map_shot_labels", typename: MapShotLabelsScenario.getTypeName()},
+    {id: "map_shot_check", typename: MapShotCheckScenario.getTypeName()},
+    {id: "map_shot_moved", typename: MapShotMovedScenario.getTypeName()},
     {id: "survey", typename: SurveyScenario.getTypeName()},
     {id: "video_spot", typename: VideoSpotScenario.getTypeName()},
   ]

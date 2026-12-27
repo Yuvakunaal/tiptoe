@@ -20,10 +20,10 @@ export function seen(node: Node): boolean {
 }
 
 /**
- * The same surfaces on the map for 5 s. For the first several seconds the scan is still joining
+ * The same surfaces on the map for 5 s, or longer. For the first several seconds the scan is still joining
  * small patches to their neighbours, so a list taken then is not one to compare with later.
  */
-export async function steady(timeoutMs: number = 30000): Promise<void> {
+export async function steady(timeoutMs: number = 45000, forSeconds: number = 5): Promise<void> {
   let key = ""
   let since = getTime()
   await waitUntil(
@@ -34,7 +34,7 @@ export async function steady(timeoutMs: number = 30000): Promise<void> {
         key = now
         since = getTime()
       }
-      return getTime() - since >= 5
+      return getTime() - since >= forSeconds
     },
     timeoutMs,
     () => "a steady map"
