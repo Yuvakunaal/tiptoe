@@ -1,5 +1,11 @@
 # Test results (2026-12-27, Lens Studio 5.26.0 Preview, no device)
 
+## Known issue: m1_map blinks in Sunlit Room (2026-12-28)
+
+`m1_map` sometimes fails with "surfaces blinking": the scan loses a small patch for 3 s and its
+drawing is taken off the map. At the documented camera pose it passed **4 of 5** runs on the
+fixed-panel code (`a950cb6`) and **5 of 5** on `freeze-v1`. Cause not found. The test is unchanged.
+
 ## Freeze run, freeze-v1 (2026-12-27)
 
 Every scenario run once in each room on the frozen Lens code, with no fixes and no re-runs of a
