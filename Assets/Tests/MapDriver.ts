@@ -10,8 +10,35 @@ export const PRINTS_AFTER = 0.4
 export async function mapDrawn(timeoutMs: number = 10000): Promise<d.Room> {
   const room = await d.room()
   await waitUntil(() => d.lens().phase === "map" && d.lens().mapNodes().length > 0, timeoutMs, () => "a map")
-  await waitUntil(() => d.lens().mapNodes().every(drawn), timeoutMs, () => "every climb drawn")
+  await waitUntil(() => d.lens().mapNodes().every((n) => drawn(n) && seen(n)), timeoutMs, () => "every climb drawn")
   return room
+}
+
+/** The scan still lists the surface: one it has just lost stays drawn for up to 3 s. */
+export function seen(node: Node): boolean {
+  return d.lens().surfaceList().some((s) => s.id === node.id)
+}
+
+/**
+ * The same surfaces on the map for 5 s. For the first several seconds the scan is still joining
+ * small patches to their neighbours, so a list taken then is not one to compare with later.
+ */
+export async function steady(timeoutMs: number = 30000): Promise<void> {
+  let key = ""
+  let since = getTime()
+  await waitUntil(
+    () => {
+      const nodes = d.lens().mapNodes()
+      const now = nodes.map((n) => n.id).sort().join()
+      if (now !== key || !nodes.every((n) => drawn(n) && seen(n))) {
+        key = now
+        since = getTime()
+      }
+      return getTime() - since >= 5
+    },
+    timeoutMs,
+    () => "a steady map"
+  )
 }
 
 export function drawn(node: Node): boolean {
@@ -31,8 +58,8 @@ export function describe(): string {
     .lens()
     .mapNodes()
     .map((n) => {
-      const s = tops.find((t) => t.id === n.id)!
-      return `L${n.level} #${n.id}<${n.from} ${Math.round(s.h)}cm x${s.cells.length}`
+      const s = tops.find((t) => t.id === n.id)
+      return `L${n.level} #${n.id}<${n.from} ` + (s ? `${Math.round(s.h)}cm x${s.cells.length}` : "(just lost)")
     })
     .join("; ")
 }
@@ -49,7 +76,11 @@ export async function findSecond(room: d.Room): Promise<Node> {
       }
     })
   }
-  await waitUntil(() => found() !== undefined && d.lens().mapNodes().every(drawn), 5000, () => "the second-level surface")
+  await waitUntil(
+    () => found() !== undefined && d.lens().mapNodes().every((n) => drawn(n) && seen(n)),
+    8000,
+    () => "the second-level surface"
+  )
   return found()!
 }
 

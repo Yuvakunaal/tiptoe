@@ -1,6 +1,6 @@
 import {Scenario} from "Leaf.lspkg/Scenarios/scenario/Scenario"
 import {expect} from "Leaf.lspkg/Utils/common/Expect"
-import {findSceneObjectByName, sleep, waitUntil} from "Leaf.lspkg/Utils/common/Utils"
+import {findSceneObjectByName, waitUntil} from "Leaf.lspkg/Utils/common/Utils"
 import {mapLine} from "../Scripts/Tiptoe"
 import * as d from "./TiptoeDriver"
 import * as m from "./MapDriver"
@@ -10,11 +10,46 @@ import * as m from "./MapDriver"
 export class MapScenario extends Scenario {
   async run(): Promise<void> {
     const room = await m.mapDrawn()
-    await sleep(3000)
-    // Every climb drawn, and nothing that was taken away still fading.
+    // No surface blinks: a drawing goes only when the scan has lost its surface for 3 s (it joined a
+    // neighbour, or turned out to be floor), and none comes back where one was taken away.
+    const drawnAt = new Map<number, {start: number; foot: vec3}>()
+    const seenAt = new Map<number, number>()
+    const gone: vec3[] = []
+    const faults: string[] = []
+    const until = getTime() + 10
     await waitUntil(
-      () => d.lens().mapNodes().every(m.drawn) && findSceneObjectByName("ClimbMap")!.getChildrenCount() === d.lens().mapNodes().length,
-      3000,
+      () => {
+        const now = getTime()
+        d.lens().surfaceList().forEach((s) => seenAt.set(s.id, now))
+        const nodes = d.lens().mapNodes()
+        drawnAt.forEach((old, id) => {
+          if (nodes.some((n) => n.id === id && n.start === old.start)) return
+          const missing = now - (seenAt.get(id) || 0)
+          if (missing < 2.9) faults.push(`#${id} taken away after ${missing.toFixed(1)} s missing`)
+          else print(`[Tiptoe map] #${id} taken away after ${missing.toFixed(1)} s missing`)
+          gone.push(old.foot)
+          drawnAt.delete(id)
+        })
+        for (const n of nodes) {
+          if (drawnAt.has(n.id)) continue
+          if (gone.some((p) => Math.hypot(p.x - n.foot.x, p.z - n.foot.z) < 20 && Math.abs(p.y - n.foot.y) < 5)) {
+            faults.push(`#${n.id} came back`)
+          }
+          drawnAt.set(n.id, {start: n.start, foot: n.foot.add(vec3.zero())})
+        }
+        return now >= until
+      },
+      12000,
+      () => "10 s of the map"
+    )
+    expect(faults.join("; "), "surfaces blinking").toBe("")
+    // Every climb drawn, nothing still fading, and every drawing's surface still seen by the scan
+    // (one the scan has just lost stays on screen for up to 3 s).
+    await waitUntil(
+      () =>
+        d.lens().mapNodes().every((n) => m.drawn(n) && d.lens().surfaceList().some((s) => s.id === n.id)) &&
+        findSceneObjectByName("ClimbMap")!.getChildrenCount() === d.lens().mapNodes().length,
+      5000,
       () => "every climb drawn and no other"
     )
     const lens = d.lens()

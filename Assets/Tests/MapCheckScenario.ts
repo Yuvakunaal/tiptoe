@@ -10,6 +10,7 @@ import * as m from "./MapDriver"
 export class MapCheckScenario extends Scenario {
   async run(): Promise<void> {
     const room = await m.mapDrawn()
+    await m.steady()
     const lens = d.lens()
     const mapped = lens.mapNodes().map((n) => n.id).sort().join()
     const finger = new d.Finger()
@@ -32,8 +33,18 @@ export class MapCheckScenario extends Scenario {
     await waitUntil(() => lens.phase === "relocating", 2000, () => "lifted")
     expect(lens.lineText).toBe(LINE_NEW_SPOT)
     // The age answer: nothing reaches this spot at 18 months, a climb does at 36.
-    await finger.pinchAt(d.world(room.video))
-    await waitUntil(() => lens.lineText === LINE_NO_ROUTE, 10000, () => "no route at 18 months")
+    // Look where you pinch: the scan only answers for what is in view.
+    await m.turning(async (turn, walk, lookAt) => {
+      lookAt(d.world(room.video))
+      await sleep(1500)
+      await finger.pinchAt(d.world(room.video))
+      await waitUntil(() => lens.phase === "hidden", 2000, () => "hidden again")
+    })
+    await waitUntil(
+      () => lens.lineText === LINE_NO_ROUTE,
+      10000,
+      () => `no route at 18 months; got ${lens.phase}, ${lens.routeKind}, "${lens.lineText}"`
+    )
     await d.slideTo(1)
     await waitUntil(() => lens.currentAge === 36 && lens.routeKind === "climb", 2000, () => "a climb at 36")
     await d.walkDone()
@@ -41,7 +52,7 @@ export class MapCheckScenario extends Scenario {
     await finger.trigger(await d.control("CheckButton"))
     await waitUntil(() => lens.phase === "map", 2000, () => "back to the map")
     await m.mapDrawn()
-    await sleep(800)
+    await m.steady()
     expect(lens.currentAge, "the age stays").toBe(36)
     expect(lens.mapNodes().map((n) => n.id).sort().join(), "the same surfaces").toBe(mapped)
     expect(lens.printCount).toBe(0)

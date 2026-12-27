@@ -17,8 +17,8 @@ const PRINT_GAP = 0.06
 /** The arc, then the tint, line, handprint and label. */
 const ARC_AFTER = 0.2
 const DONE_AFTER = 0.4
-/** A surface the scan loses for less than this is left as drawn. */
-const KEEP_MISSING = 0.75
+/** A reached surface is left as drawn until the scan has lost it for this long, so it cannot flicker. */
+const KEEP_MISSING = 3
 const FADE = 0.4
 /** The label stands this far above its surface (cm). */
 const LABEL_ABOVE = 10
@@ -109,7 +109,9 @@ export class MapView {
         node.missingSince = 0
         return
       }
-      if (!r && !changed) {
+      // Lost, or its way up went through a surface the scan has lost for the moment.
+      const lost = !r || (node.from !== 0 && !tops.some((s) => s.id === node.from))
+      if (lost && !changed) {
         if (!node.missingSince) node.missingSince = time
         if (time - node.missingSince < KEEP_MISSING) return
       }

@@ -11,7 +11,9 @@ import * as m from "./MapDriver"
 export class MapMoveScenario extends Scenario {
   async run(): Promise<void> {
     const room = await m.mapDrawn()
-    const second = await m.findSecond(room)
+    await m.findSecond(room)
+    await m.steady()
+    const second = m.nodeFor(room.second.x, room.second.z, room.second.h)!
     const moved = second.from
     const lens = d.lens()
     const dependents = lens.mapNodes().filter((n) => n.from === moved).map((n) => n.id)
@@ -43,7 +45,7 @@ export class MapMoveScenario extends Scenario {
     await waitUntil(
       () => before.every((id) => lens.mapNodes().some((n) => n.id === id)) && lens.mapNodes().every(m.drawn),
       2000,
-      () => "everything back"
+      () => "everything back; missing " + before.filter((id) => !lens.mapNodes().some((n) => n.id === id)).join() + " of " + before.join() + ": " + m.describe()
     )
     print("[Tiptoe map] back " + (getTime() - released).toFixed(2) + " s after release")
   }

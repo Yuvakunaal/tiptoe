@@ -10,6 +10,7 @@ import {MapLevelsScenario} from "./MapLevelsScenario"
 import {MapAgeScenario} from "./MapAgeScenario"
 import {MapMoveScenario} from "./MapMoveScenario"
 import {MapCheckScenario} from "./MapCheckScenario"
+import {MapHoldScenario} from "./MapHoldScenario"
 import {SurveyScenario} from "./SurveyScenario"
 import {MapShot18Scenario} from "./MapShot18Scenario"
 import {MapShot24Scenario} from "./MapShot24Scenario"
@@ -36,6 +37,7 @@ export class LeafIndex extends BaseScriptComponent {
     {id: "m3_age", typename: MapAgeScenario.getTypeName()},
     {id: "m4_move", typename: MapMoveScenario.getTypeName()},
     {id: "m5_check", typename: MapCheckScenario.getTypeName()},
+    {id: "m6_hold", typename: MapHoldScenario.getTypeName()},
     {id: "c2_climb", typename: ClimbScenario.getTypeName()},
     {id: "c2_early_pinch", typename: EarlyPinchScenario.getTypeName()},
     {id: "c3_age", typename: AgeScenario.getTypeName()},

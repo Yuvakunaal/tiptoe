@@ -29,7 +29,7 @@ export class MapLevelsScenario extends Scenario {
       () => {
         most = Math.max(most, m.labelled().length)
         const nodes = d.lens().mapNodes()
-        return nodes.length > 0 && nodes.every((n) => n.start > changed && getTime() > n.animUntil + 0.2 && n.dimmed)
+        return nodes.length > 0 && nodes.every((n) => m.seen(n) && n.start > changed && getTime() > n.animUntil + 0.2 && n.dimmed)
       },
       10000,
       () => "every level drawn and settled"

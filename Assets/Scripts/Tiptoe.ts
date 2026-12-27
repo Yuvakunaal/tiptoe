@@ -602,6 +602,16 @@ export class Tiptoe extends BaseScriptComponent {
     t.setWorldScale(vec3.one())
   }
 
+  /** The age control or its button is aimed at or held. */
+  private controlInUse(): boolean {
+    if (!this.sliderHost.enabled) return false
+    if (this.slider.isDragging) return true
+    return [this.slider.getSceneObject(), this.checkButton].some((obj) => {
+      const i = obj.getComponent(Interactable.getTypeName()) as Interactable
+      return i.hoveringInteractor !== InteractorInputType.None || i.triggeringInteractor !== InteractorInputType.None
+    })
+  }
+
   /** New climbs may have appeared behind it: move it up or down, in the same direction. */
   private keepMapPanelClear(): void {
     if (this.state !== "map" && this.state !== "ready") return
@@ -1386,8 +1396,11 @@ export class Tiptoe extends BaseScriptComponent {
       }
     }
     this.pointAt(offView, target)
-    if (this.state === "map" || this.state === "ready") this.followMapPanel()
-    else if (this.sliderHost.enabled) this.layoutPanel()
+    // The control never moves under the user's hand.
+    if (!this.controlInUse()) {
+      if (this.state === "map" || this.state === "ready") this.followMapPanel()
+      else if (this.sliderHost.enabled) this.layoutPanel()
+    }
     this.clearReach()
 
     const back = this.camera.getSceneObject().getTransform().getWorldRotation().multiplyVec3(vec3.forward())

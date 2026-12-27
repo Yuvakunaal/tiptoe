@@ -103,6 +103,15 @@ export class Finger extends DefaultLeafInteractor {
     this.eventTimeoutMs = 5000
   }
 
+  /** Point at a control without pinching it, until lookAway. */
+  async aimAt(target: Interactable): Promise<void> {
+    await this.enterHover(target)
+  }
+
+  async lookAway(): Promise<void> {
+    await this.exitHover()
+  }
+
   /** Aim from the eye at a point with no control there, pinch and release. Returns the release time. */
   async pinchAt(point: vec3): Promise<number> {
     this.startPoint = cameraObject().getTransform().getWorldPosition()
@@ -183,7 +192,6 @@ export async function hideAt(finger: Finger, spot: Spot): Promise<number> {
 export async function slideTo(knob: number): Promise<void> {
   const interactable = await control("AgeSlider")
   const slider = interactable.getSceneObject().getComponent(Slider.getTypeName()) as Slider
-  await still(interactable.getSceneObject())
   const scripted = new DefaultLeafInteractor()
   scripted.eventTimeoutMs = 5000
   const right = knob > slider.knobValue
@@ -203,25 +211,6 @@ export async function slideTo(knob: number): Promise<void> {
   } finally {
     stop()
   }
-}
-
-/**
- * Waits until something has stopped moving. LEAF's scripted drag measures from the control's own
- * position, so a control still gliding would add its travel to the drag. A real drag does not.
- */
-async function still(obj: SceneObject): Promise<void> {
-  let last = obj.getTransform().getWorldPosition()
-  let since = getTime()
-  await waitUntil(
-    () => {
-      const now = obj.getTransform().getWorldPosition()
-      if (now.distance(last) > 0.2) since = getTime()
-      last = now
-      return getTime() - since >= 0.5
-    },
-    5000,
-    () => obj.name + " to stop moving"
-  )
 }
 
 export function surfaceAt(x: number, z: number, h: number): SurfaceInfo | undefined {
