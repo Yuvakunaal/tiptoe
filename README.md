@@ -1,10 +1,10 @@
 # Tiptoe
 
-A Specs Lens for parents of toddlers aged 18 months to 3 years. You pinch a spot in your room
-to hide something there, pick an age, and child footprints walk one way a toddler could climb
-to it, over surfaces the glasses found. Mark one of them "moved away" and the route changes.
+A Specs Lens for parents of toddlers aged 18 months to 3 years. It draws a **climb map** of your
+room: every surface the glasses found that a child of the chosen age could climb onto, and the
+way up to each. A second mode, **Check an item**, answers whether a child could reach one spot.
 
-The Lens shows a possible route. It can't show that none exists in real life.
+The Lens shows possible routes. It can't show that none exists in real life.
 
 The design brief is in [devpost/design-brief.md](devpost/design-brief.md).
 
@@ -20,17 +20,31 @@ The design brief is in [devpost/design-brief.md](devpost/design-brief.md).
 4. Look around, including the floor. A click is a pinch. WASD moves, Q and E go down and up,
    right-drag or hold Shift to look around.
 
-## Using it
+## The climb map
 
-1. Look around until "Pinch a spot to hide something".
+The map is the main mode. It opens once the Lens has seen the floor and something to climb.
+
+1. Look around, including the floor. The heading reads "Can climb onto N surfaces".
+2. Pick 18, 24 or 36 months on the slider.
+3. Footprints start at one spot on the floor in front of you and branch like a tree. From the end
+   of a branch, an arc and two hands go up onto each surface.
+4. Each surface has an outline tinted by level: teal for one climb, amber for two, pink for three
+   or more.
+5. Look at a surface to read "hands reach N cm": its height plus the child's reach.
+6. Pinch a footprint on furniture, then "Move this away". The map is drawn again without that
+   surface. Pinch the dimmed surface to bring it back.
+
+## Check an item
+
+1. Press "Check an item". The map hides and the Lens reads "Pinch a spot".
 2. Pinch a spot on any surface or wall. "Looking..." shows while the scan round it is still
    filling in.
-3. Pick 18, 24 or 36 months on the slider.
-4. Footprints walk to the item. A climb shows an arc from each level to the next, with both
-   hands on the edge, and reads "Reachable by climbing: N step(s)." An item reachable without
-   climbing reads "Within reach from the floor." Otherwise: "No route found in what you scanned".
-5. Pinch a footprint on furniture, then "Move this away". Pinch the dimmed surface to bring it
-   back. Pinch the item to hide it somewhere else.
+3. Footprints walk to the item, a dotted line marking it. A climb shows an arc from each level to
+   the next, with both hands on the edge, and reads "Reachable by climbing: N step(s)." An item
+   reachable without climbing reads "Within reach from the floor." Otherwise: "No route found in
+   what you scanned".
+4. Change the age, move furniture away, or pinch the item to hide it somewhere else.
+5. Press "Back to map".
 
 ## What is simulated
 
@@ -51,18 +65,28 @@ The reach and step numbers below are **our assumptions, not research**.
 | 36 months | 50 cm | 112 cm |
 
 - Max gap between surfaces: 30 cm. Reach is no more than 30 cm sideways.
+- Anything less than 10 cm above the floor counts as floor, not a climb.
 - Heights within 3 cm are one surface. Patches under 20 x 20 cm are ignored.
 - The floor is the lowest large surface seen. A lower one found later takes its place.
-- Fewest hops wins, then shortest. The current route is kept while it still works.
+- Check an item: fewest hops wins, then shortest. The current route is kept while it still works.
 - A child can't reach through the surface holding the item, gaps in its scan included.
 - A child can't stand under furniture, in an unscanned gap inside it, or within 14 cm of a wall
   that holds the item.
-- No answer is given until the scan within 1 m of the spot has held still for about 1 s.
+- Check an item gives no answer until the scan within 1 m of the spot has held still for about 1 s.
+
+## Known limits
+
+- The map shows only what has been scanned, and counts can differ from one launch to the next.
+  Small patches, such as the top of a speaker, come and go. A surface lost by the scan stays on
+  the map for 3 s.
+- A surface scanned late joins the map late, out of level order.
+- Floor footprints behind furniture can look as if they are on it: the display hides nothing
+  behind real objects.
+- Neither test room has a surface three climbs up, or one that only some ages can reach.
 
 ## Tests
 
-LEAF scenarios, one per done criterion plus the basic flow and an early pinch: all passed in
-both rooms on 2026-12-26, in Preview. Figures and limits:
+LEAF scenarios in Preview, in both rooms. Every result, fails included:
 [devpost/test-results.md](devpost/test-results.md). Test spots and camera poses:
 [devpost/test-spots.md](devpost/test-spots.md).
 

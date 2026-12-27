@@ -1,5 +1,65 @@
 # Test results (2026-12-27, Lens Studio 5.26.0 Preview, no device)
 
+## Freeze run, freeze-v1 (2026-12-27)
+
+Every scenario run once in each room on the frozen Lens code, with no fixes and no re-runs of a
+result. Unit tests: **34 of 34 pass**. LEAF: **Colorful Home 27 of 28, Sunlit Room 28 of 28**.
+`shot_*`, `video_18`, `video_24`, `map_shot_*` and `survey` set up pictures or print surfaces; a
+pass means they ran to the end.
+
+| Scenario | Colorful Home | Sunlit Room |
+|---|---|---|
+| m1_map | pass | pass |
+| m2_levels | pass | pass |
+| m3_age | pass | pass |
+| m4_move | pass | pass |
+| m5_check | **FAIL** | pass |
+| m6_hold | pass | pass |
+| c0_basic_flow | pass | pass |
+| c2_climb | pass | pass |
+| c2_early_pinch | pass | pass |
+| c3_age | pass | pass |
+| c4_move_restore | pass | pass |
+| c4_out_of_view_arrow | pass | pass |
+| c5_hide_again | pass | pass |
+| video_spot | pass | pass |
+| video_18 | pass | pass |
+| video_24 | pass | pass |
+| shot_18 | pass | pass |
+| shot_24 | pass | pass |
+| shot_36 | pass | pass |
+| shot_move_button | pass | pass |
+| shot_moved_away | pass | pass |
+| map_shot_18 | pass | pass |
+| map_shot_24 | pass | pass |
+| map_shot_36 | pass | pass |
+| map_shot_labels | pass | pass |
+| map_shot_check | pass | pass |
+| map_shot_moved | pass | pass |
+| survey | pass | pass |
+
+### The fail
+- **m5_check, Colorful Home:** "the same surfaces" after returning from Check an item. Expected
+  11,12,16,21,24,6 and got 11,12,16,24,6. A 68 cm patch of the dining table (#21) was joined to
+  the 71 cm tabletop (#6) by the scan while the check ran. Not fixed.
+
+### Flaky from earlier runs, passed this time
+- `m2_levels` has failed when a surface was first scanned after an age change, and so lit out of
+  level order.
+- `m5_check` has also failed in Sunlit Room on the patch on top of the speaker.
+
+### Runs that did not count
+- **A batch of all 28 ran with the wrong room loaded.** The preview was on Colorful Home while the
+  camera poses were Sunlit Room's (I had not checked the room first). It counts for neither room.
+  21 passed. 7 failed: `m5_check` ("hidden again" timed out), and `c3_age`, `shot_18`, `shot_24`,
+  `shot_36`, `shot_move_button`, `shot_moved_away` ("item hidden" timed out: the pinch at a Sunlit
+  Room spot hid nothing).
+- The first `c0_basic_flow` start after switching to Sunlit Room hung and never ran. The preview
+  stayed unresponsive for about 8 minutes (two refreshes and one screenshot timed out), then
+  recovered without a restart.
+
+Camera poses: test-spots.md (`m5_check` in Sunlit Room used (0, -80, -300)).
+
 ## Climb map simplify (2026-12-27)
 
 34 unit tests pass.
