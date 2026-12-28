@@ -115,6 +115,9 @@ export type PanelHandlers = {
 export function shortAnswer(text: string): string {
   const lines = text.split("\n")
   if (text.indexOf("Nothing to climb") === 0) return "Nothing to climb"
+  // The map's count, without the header above it, has to say what it counts.
+  const count = /^(\d+) surfaces?$/.exec(lines[0])
+  if (count && lines[1] === "Reachable by climbing") return "Can climb onto " + count[1]
   if (text.indexOf("No route") === 0 || lines[1] === "Reachable by climbing") return lines[0]
   return lines.join(" ")
 }

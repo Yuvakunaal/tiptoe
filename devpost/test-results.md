@@ -11,7 +11,7 @@ Visual changes only; the route rules and numbers are as before.
 - Panel padding and gaps are 1 cm, the panel is 17 cm wide, "Check an item" is as wide as the two
   age pills, and the chosen age is near-white with dark text.
 - The header is "N surfaces" large over "Reachable by climbing" small. The line under the gear is
-  now only "N surfaces".
+  "Can climb onto N", or "Nothing to climb" for zero.
 - "up N cm (limit N)" and "hands reach N cm" are one two-line label beside the badge of the step
   being looked at.
 - A badge that the display edge would cut is hidden.
@@ -52,7 +52,18 @@ surfaces; a pass means they ran to the end.
 | map_shot_18 | pass | pass on 2nd run (hang) |
 | map_shot_labels, map_shot_check, map_shot_moved, survey | pass | pass |
 
+### Gear line change, run afterwards
+
+The 35 above ran before the line under the gear changed to "Can climb onto N". After that change
+only the scenarios that show the gear were run again, without refreshing the Preview first:
+`m8_minimise` and `map_shot_gear_12`, `18`, `24`, `36`. All passed in both rooms (re-runs below),
+and the line fits under the gear in all 8 screenshots. No test file changed: `m8_minimise` works
+out the expected line with the same function as the Lens, so it does not check the wording.
+
 ### Failures and re-runs
+
+- **map_shot_gear_12, Sunlit Room, once** (gear line change): "every climb drawn" timed out after
+  10 s. The next run hung and the one after passed. Cause not found.
 
 - **m5_check, Sunlit Room, once:** "the same surfaces" after Check an item. Expected 18,3,8 and got
   18,23,3,8: a 59 cm patch appeared during the check. Passed unchanged on the next run.
@@ -67,8 +78,8 @@ surfaces; a pass means they ran to the end.
 ### Hangs: cause not proven
 
 The preview stopped advancing and the run ended only at its time limit or when cancelled. All were
-on the first run after a recompile or a room change (the first one below was during an interrupted
-run around a recompile). No test was changed for this. Rule used: run a room's first test once
+on the first run after a recompile, a room change or a Preview refresh (the first one below was
+during an interrupted run around a recompile). No test was changed for this. Rule used: run a room's first test once
 more, and stop only if it hangs again.
 
 | Start to end (2026-12-28) | Room | Scenario | Ended by | Next run |
@@ -79,6 +90,18 @@ more, and stop only if it hangs again.
 | 01:24:07 to 01:29:07 | Sunlit Room | m1_map | 300 s limit | pass |
 | 01:39:53 to 01:44:53 | Sunlit Room | map_shot_18 | 300 s limit | pass |
 | 01:59:37 to 02:04:37 | Colorful Home | m1_map | 300 s limit | pass |
+| 03:00:56 to 03:04:13 | Colorful Home | count check (temporary) | Lens Studio closing | not run |
+| 17:41:06 to 17:45:06 | Colorful Home | count check (temporary) | 240 s limit | hung (next row) |
+| 17:45:15 to 17:49:15 | Colorful Home | count check (temporary) | 240 s limit | not run |
+
+| 17:53:21 to 17:58:21 | Sunlit Room | m8_minimise | 300 s limit | pass |
+| 18:02:29 to 18:07:29 | Colorful Home | map_shot_gear_12 | 300 s limit | pass |
+| 18:09:16 to 18:14:16 | Sunlit Room | map_shot_gear_12 | 300 s limit | pass |
+
+The three "count check" rows were runs of a temporary surface-count scenario. The last two of them
+each followed a Preview refresh, and logged no output and no error. The three rows after them came
+with no refresh, each on the first run after a room change, so leaving the refresh out does not
+stop the hangs.
 
 ### Tests changed (only where something moved or its text changed)
 
