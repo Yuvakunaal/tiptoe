@@ -110,6 +110,44 @@ stop the hangs.
 - `m3_age`: the label text now includes the "up N cm (limit N)" line.
 - `m7_corner`: the inset is 0.5 cm (was 2 cm).
 
+## Click bug: panel buttons (2026-12-28)
+
+**Cause.** The panel's background blocker had `fitVisual` left on, so its collider was a default
+15 cm cube instead of a slab behind the buttons. A pointer ray hit the cube first (at 99.13 cm, the
+button's collider at 105.17 cm). The fix is in `Panel.ts`: `fitVisual = false` and a sized slab.
+
+**Test.** `m9_pointer` clicks through the preview's own mouse interactor (screen position, camera
+ray, first collider hit). Only the operating system's mouse event is stood in for. The other tests
+press buttons in code and never cast that ray.
+
+Sunlit Room only. Colorful Home is not run.
+
+| Control | Old code | Fixed |
+|---|---|---|
+| 12, 18, 24, 36 mo (map) | 0/5 | 5/5 |
+| minus | 0/5 | 5/5 |
+| gear | 0/5 | 5/5 |
+| Check an item | 0/5 | 5/5 |
+| Back to map | 0/5 | 5/5 |
+| Move this away (not behind the blocker) | 5/5 | 5/5 |
+| 12, 18, 24, 36 mo (Check mode) | not run | not run |
+
+The Check-mode rows were added to the test after its last completed run.
+
+**Physical mouse (checked by hand, 2026-12-28):** after restarting Lens Studio, every control
+responded on one click in both rooms. One background click through computer use did change the age (12 mo), but that
+method sends no mouse movement before pressing, so it cannot count clicks.
+
+**Hangs.** Each `m9_pointer` run below logged the lens loading and then nothing: the scenario did not
+start. Cause not proven.
+
+| Started (2026-12-28) | Room | Next run |
+|---|---|---|
+| 19:10:13 | Sunlit Room | pass later |
+| 19:18:30 | Sunlit Room | pass |
+| 19:27:19 | Sunlit Room | hung (next row) |
+| 19:34:01 | Sunlit Room | not run: stopped here |
+
 ## Known issue: m1_map blinks in Sunlit Room (2026-12-28)
 
 `m1_map` sometimes fails with "surfaces blinking": the scan loses a small patch for 3 s and its

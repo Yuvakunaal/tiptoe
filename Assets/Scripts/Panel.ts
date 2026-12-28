@@ -129,7 +129,7 @@ export class Panel {
   private backing: RoundedRectangle
   private backingObject: SceneObject
   private blocker: SceneObject
-  private blockerShape: BoxShape
+  private blockerCollider: ColliderComponent
   private minus: SceneObject
   private gear: SceneObject
   private answer: Text
@@ -305,9 +305,9 @@ export class Panel {
   private buildBlocker(): void {
     // A pinch on the panel's background is not a pinch on the room behind it.
     this.blocker = Shapes.child(this.full, "Blocker")
-    const collider = this.blocker.createComponent("Physics.ColliderComponent") as ColliderComponent
-    this.blockerShape = Shape.createBoxShape()
-    collider.shape = this.blockerShape
+    this.blockerCollider = this.blocker.createComponent("Physics.ColliderComponent") as ColliderComponent
+    // Left on, the collider takes a default 15 cm cube that stands out in front of the buttons and takes their clicks.
+    this.blockerCollider.fitVisual = false
     this.blocker.createComponent(Interactable.getTypeName())
   }
 
@@ -324,7 +324,9 @@ export class Panel {
     this.backingObject.getTransform().setLocalPosition(middle.add(new vec3(0, 0, -0.6)))
     // Behind the buttons.
     this.blocker.getTransform().setLocalPosition(middle.add(new vec3(0, 0, -1.2)))
-    this.blockerShape.size = new vec3(PANEL_WIDTH, height, 0.6)
+    const slab = Shape.createBoxShape()
+    slab.size = new vec3(PANEL_WIDTH, height, 0.6)
+    this.blockerCollider.shape = slab
     const place = (obj: SceneObject, x: number, y: number, z: number = 0.1) =>
       obj.getTransform().setLocalPosition(new vec3(x, y, z))
     this.minus.enabled = this.hasControls
