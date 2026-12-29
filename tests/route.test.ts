@@ -381,7 +381,7 @@ test("steps are numbered from the floor, each with its rise and the age's limit"
   assert.deepEqual(stepRises([28.4, 55], 12).map((s) => [s.number, s.up, s.limit]), [[1, 28, 30], [2, 27, 30]])
   // A step down is not a rise.
   assert.equal(stepRises([50, 37], 24)[1].up, 0)
-  assert.equal(upLine(42, 45), "up 42 cm (limit 45)")
+  assert.equal(upLine(42, 45), "climbs 42 cm\n(can manage 45)")
 })
 
 test("nothing to climb: the line gives that age's reach from the floor", () => {

@@ -6,7 +6,7 @@ import * as Shapes from "./Shapes"
 export const RADIUS = 3.2
 /** A badge stands this far above where its climb lands, and its line this far above the badge (cm). */
 const LIFT = 8
-const LINE_ABOVE = 6.5
+const LINE_ABOVE = 8.5
 const POP_SECONDS = 0.25
 /** A badge this near the middle of the view is the step being looked at (degrees). */
 const LOOK = 8

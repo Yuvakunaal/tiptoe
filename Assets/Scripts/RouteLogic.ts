@@ -793,4 +793,4 @@ export function stepRises(heights: number[], age: Age): Rise[] {
 /** When an age has nothing to climb: what can still be reached without climbing. */
 export const nothingLine = (age: Age) => `Nothing to climb.\nHands still reach\n${RULES[age].reach} cm from the floor`
 
-export const upLine = (up: number, limit: number) => `up ${up} cm (limit ${limit})`
+export const upLine = (up: number, limit: number) => `climbs ${up} cm\n(can manage ${limit})`

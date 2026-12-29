@@ -23,8 +23,8 @@ const LABEL_HOLD = 4
 const LABEL_VIEW = 22
 const LABEL_SIZE = 96
 /** Half the label's width and height at the scale of 1 it has up to 130 cm away. */
-export const LABEL_HALF_WIDTH = 10.5
-export const LABEL_HALF_HEIGHT = 2.6
+export const LABEL_HALF_WIDTH = 14.5
+export const LABEL_HALF_HEIGHT = 3.9
 /** A footprint this close to one already on the same surface is not drawn again (cm). */
 const APART = 11
 const RIM = 2.4
@@ -51,6 +51,8 @@ export type Node = {
   tintMaterial: Material
   rimMaterial: Material
   dimmed: boolean
+  /** Settled, and brought back up because it is the surface being looked at. */
+  focused: boolean
   /** The arc's two ends and the heights they were drawn at (cm above the floor). */
   takeOff: Step
   landing: Step
@@ -159,7 +161,7 @@ export class MapView {
     this.growTrunk(floorY, start, time, tops)
   }
 
-  /** The label's two lines: how far up the last climb is, and how high hands reach from there. */
+  /** The label's three lines: how far up the last climb is, and how high hands reach from there. */
   private write(node: Node, surface: Top, age: Age): void {
     const rise = stepRises([node.takeOff.h, node.landing.h], age)[1]
     const text = upLine(rise.up, rise.limit) + "\n" + reachLine(Math.round(surface.h + node.height))
@@ -303,6 +305,7 @@ export class MapView {
       tintMaterial,
       rimMaterial,
       dimmed: false,
+      focused: false,
       takeOff,
       landing,
     }
@@ -336,6 +339,7 @@ export class MapView {
     node.climb = this.arc(node.root, node.takeOff, node.landing, surface, floorY, eye)
     node.climb.obj.enabled = shown
     node.climb.born = born
+    if (node.dimmed) this.strength(node, node.focused)
   }
 
   private shapeTint(node: Node, surface: Top, floorY: number): void {
@@ -379,6 +383,9 @@ export class MapView {
       if (!p.obj.enabled && time - p.from >= Math.min(0.8, p.walked / 600)) p.obj.enabled = true
     })
     this.placeLabel(eye, forward)
+    for (const node of this.list()) {
+      if (node.dimmed && node.focused !== (node === this.labelled)) this.strength(node, node === this.labelled)
+    }
     this.fade(time)
   }
 
@@ -404,17 +411,24 @@ export class MapView {
     obj.enabled = true
   }
 
-  /** An earlier level settles: fainter, no moving dots, no label. */
+  /** An earlier level settles: fainter, no moving dots. */
   private dim(node: Node): void {
     node.dimmed = true
     node.climb.dots.forEach((d) => (d.enabled = false))
-    node.printMaterial.mainPass.baseColor = Draw.tint(Draw.TEAL, 0.4)
-    node.tintMaterial.mainPass.baseColor = Draw.tint(node.tintMaterial.mainPass.baseColor, 0.16)
-    node.rimMaterial.mainPass.baseColor = Draw.tint(node.rimMaterial.mainPass.baseColor, 0.65)
+    this.strength(node, false)
+  }
+
+  /** The surface looked at stands out; the others step back, so that one climb reads at a time. */
+  private strength(node: Node, on: boolean): void {
+    node.focused = on
+    const set = (m: Material, alpha: number) => (m.mainPass.baseColor = Draw.tint(m.mainPass.baseColor, alpha))
+    set(node.printMaterial, on ? 0.95 : 0.35)
+    set(node.tintMaterial, on ? 0.32 : 0.12)
+    set(node.rimMaterial, on ? 0.95 : 0.55)
     // Arc, dots, hands.
     const [arc, , hands] = node.climb.materials
-    arc.mainPass.baseColor = Draw.tint(arc.mainPass.baseColor, 0.3)
-    hands.mainPass.baseColor = Draw.tint(hands.mainPass.baseColor, 0.3)
+    set(arc, on ? 0.95 : 0.22)
+    set(hands, on ? 0.9 : 0.25)
   }
 
   private fade(time: number): void {

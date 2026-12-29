@@ -308,3 +308,22 @@ tool call waits.
 
 The number of surfaces on the Sunlit Room map differed between runs (3, 4 and 5) with detection
 unchanged; cause not examined.
+
+## Limit wording and focus highlight, branch ui-loop (2026-12-29 to 30)
+
+Changes: the climb label reads "climbs N cm" / "(can manage N)" on its own two lines; on the map,
+the climb being looked at is bright and the others fade, with nothing removed. **One expected string
+in `tests/route.test.ts` changed to the new wording**, approved by me; no other test changed. Unit
+tests: **47 of 47**. Surface detection and route rules are unchanged.
+
+Every scenario passed in both rooms, `m9_pointer` 5 of 5 on all 13 controls, except these first runs:
+
+| Room | Scenario | Failure | After |
+|---|---|---|---|
+| Colorful Home | m1_map | "a branch of the floor tree ends at the climb" (seen before, cause not found) | passed on the next run |
+| Sunlit Room | m5_check | "the same surfaces": one more surface after Back to map | passed on the next run |
+
+**The preview can run an old build** after a recompile or a room change. It was refreshed, and the new
+wording checked on screen, before the runs counted here. A Sunlit Room run made before that refresh
+was thrown out. The same may apply to the label draw-order change in the Colorful Home run of the
+section above.
