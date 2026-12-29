@@ -41,8 +41,8 @@ The map is the main mode. It opens once the Lens has seen the floor and somethin
    filling in.
 3. Footprints walk to the item, a dotted line marking it. A climb shows an arc from each level to
    the next, with both hands on the edge, and reads "Reachable by climbing: N step(s)." An item
-   reachable without climbing reads "Within reach from the floor." Otherwise: "No route found in
-   what you scanned".
+   reachable without climbing reads "Within reach from the floor." Otherwise: "Not reachable.
+   This is not a safety check": it only knows what you have scanned.
 4. Change the age, move furniture away, or pinch the item to hide it somewhere else.
 5. Press "Back to map".
 

@@ -134,7 +134,8 @@ export function shortAnswer(text: string): string {
   // The map's count, without the header above it, has to say what it counts.
   const count = /^(\d+) surfaces?$/.exec(lines[0])
   if (count && lines[1] === "Reachable by climbing") return "Can climb onto " + count[1]
-  if (text.indexOf("No route") === 0 || lines[1] === "Reachable by climbing") return lines[0]
+  if (text.indexOf("Not reachable") === 0) return "Not reachable as scanned"
+  if (lines[1] === "Reachable by climbing") return lines[0]
   return lines.join(" ")
 }
 
