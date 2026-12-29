@@ -327,3 +327,20 @@ Every scenario passed in both rooms, `m9_pointer` 5 of 5 on all 13 controls, exc
 wording checked on screen, before the runs counted here. A Sunlit Room run made before that refresh
 was thrown out. The same may apply to the label draw-order change in the Colorful Home run of the
 section above.
+
+## Panel visual redesign, branch ui-panel (2026-12-30)
+
+Changes, in `Panel.ts` only: the title is centred on the panel; "This is not a safety check" is one
+line; the item height and the child's reach are two cards (amber for a height above that reach); the
+action button is solid teal; the minimise button is 2.3 cm. Panel width and age buttons are as before.
+No test was changed. Unit tests: **47 of 47**.
+
+Every scenario passed in both rooms, `m9_pointer` 5 of 5 on all 13 controls, except these first runs:
+
+| Room | Scenario | Failure | After |
+|---|---|---|---|
+| Colorful Home | m9_pointer | "12 mo" 4 of 5: the pointer was on the button, the click did not register in 1 s | 13 of 13 at 5 of 5 |
+| Sunlit Room | m5_check | "the same surfaces": one more surface after Back to map | passed on the next run |
+
+In a bright room the panel's background looks pale: the display adds light and cannot darken the room.
+Not tested on a headset.

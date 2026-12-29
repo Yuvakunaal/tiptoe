@@ -13,32 +13,35 @@ const PAD = 1
 export const PILL_WIDTH = 4.1
 export const PILL_HEIGHT = 3.6
 const PILL_GAP = 0.3
-const GAP = 1
+const GAP = 0.9
 export const PANEL_WIDTH = 4 * PILL_WIDTH + 3 * PILL_GAP + 2 * PAD
-const MINUS = 2.6
+const MINUS = 2.3
 const GEAR = 5
 /** The header: a large first line and smaller ones under it. Heights of a line of each (cm). */
 const TITLE_SIZE = 100
-const LONG_TITLE_SIZE = 74
+const LONG_TITLE_SIZE = 72
 /** A first line longer than this is drawn at the smaller size, to fit. */
 const LONG_TITLE = 11
-const SUB_SIZE = 50
+const SUB_SIZE = 52
 /** Under a long first line the others are a message of their own, and drawn as large as fits. */
-const LONG_SUB_SIZE = 57
+const LONG_SUB_SIZE = 52
 const TITLE_LINE = 2.4
 const LONG_TITLE_LINE = 1.9
-/** The numbers behind an answer, under it. */
-const DETAIL_SIZE = 54
-const DETAIL_LINE = 1.7
+/** The numbers behind an answer: a card for each, its name over its value. */
+const CARD_HEIGHT = 3.9
+const CARD_GAP = 0.3
+const CARD_NAME_SIZE = 44
+const CARD_VALUE_SIZE = 78
 /** Over the row of ages, which show numbers only. */
-const CAPTION_SIZE = 48
+const CAPTION_SIZE = 46
 const CAPTION_LINE = 1.6
 const SUB_LINE = 1.3
 const LONG_SUB_LINE = 1.5
 const MAX_SUB_LINES = 2
-/** The header stands beside the minus button, from here to half a cm short of the right edge. */
-const TEXT_LEFT = PAD + MINUS + 0.5
-const TEXT_RIGHT = PANEL_WIDTH - 0.5
+/** The first line is centred on the panel, clear of the minus button on both sides. */
+const BESIDE = PAD + MINUS + 0.2
+/** Smaller lines this short in all are set as one. */
+const ONE_LINE = 30
 const SMALL_SIZE = 56
 const RADIUS = 2.2
 const SHRINK_SECONDS = 0.25
@@ -57,8 +60,12 @@ const CHOSEN_PRESSED = new vec4(0.55, 0.85, 0.79, 1)
 // An additive display cannot block the room, only add light to it, and every bit added takes contrast
 // from the light text in a bright room. So the backing is kept deep.
 const BACKING = new vec4(0.11, 0.16, 0.21, 1)
-const EDGE = new vec4(0.16, 0.42, 0.4, 1)
+const EDGE = new vec4(0.28, 0.72, 0.66, 1)
 const MINT = new vec4(0.6, 0.96, 0.86, 1)
+/** The height of an item that is out of reach from the floor. */
+const AMBER = new vec4(1, 0.83, 0.42, 1)
+const MUTED = new vec4(0.78, 0.86, 0.9, 1)
+const CARD = new vec4(0.19, 0.27, 0.34, 1)
 const RAISED = new vec4(0.27, 0.34, 0.42, 1)
 const RAISED_HOVER = new vec4(0.4, 0.49, 0.59, 1)
 const RAISED_PRESSED = new vec4(0.2, 0.26, 0.33, 1)
@@ -144,7 +151,7 @@ export class Panel {
   private answer: Text
   private title: Text
   private sub: Text
-  private numbers: Text
+  private cards: {obj: SceneObject; back: RoundedRectangle; name: Text; value: Text}[] = []
   private caption: Text
   private detail = ""
   private pills = new Map<Age, {obj: SceneObject; button: Button; content: ReturnType<typeof addContentToElement>}>()
@@ -179,16 +186,15 @@ export class Panel {
 
     this.title = Shapes.label(this.full, "Status", "", TITLE_SIZE, vec3.zero())
     this.sub = Shapes.label(this.full, "StatusMore", "", SUB_SIZE, vec3.zero())
-    this.numbers = Shapes.label(this.full, "StatusDetail", "", DETAIL_SIZE, vec3.zero())
+    for (let i = 0; i < 2; i++) this.cards.push(this.buildCard(i))
     this.caption = Shapes.label(this.full, "AgeCaption", "Age in months", CAPTION_SIZE, vec3.zero())
     this.answer = Shapes.label(this.mini, "Answer", "", SMALL_SIZE, vec3.zero())
     for (const text of [this.title, this.sub, this.answer]) {
       text.textFill.color = LIGHT
       text.renderOrder = 50
     }
-    this.numbers.textFill.color = MINT
-    this.numbers.renderOrder = 50
-    this.caption.textFill.color = LIGHT
+    this.sub.textFill.color = MUTED
+    this.caption.textFill.color = MUTED
     this.caption.renderOrder = 50
 
     AGES.forEach((a, i) => {
@@ -199,9 +205,10 @@ export class Panel {
     })
 
     this.action = Shapes.child(this.full, "CheckButton")
-    makeButton(this.action, new vec3(PANEL_WIDTH - 2 * PAD, PILL_HEIGHT, 1), actionText, 72).onTriggerUp.add(() =>
-      handlers.onAction()
-    )
+    const action = makeButton(this.action, new vec3(PANEL_WIDTH - 2 * PAD, PILL_HEIGHT, 1), actionText, 72)
+    action.onTriggerUp.add(() => handlers.onAction())
+    // Solid teal: the one thing here that does something other than choose.
+    paint(action, true)
 
     this.minus = Shapes.child(this.full, "Minimise")
     makeButton(this.minus, new vec3(MINUS, MINUS, 1), "", 0).onTriggerUp.add(() => (this.small = true))
@@ -235,13 +242,11 @@ export class Panel {
   say(text: string, detail: string = ""): void {
     this.shown = text
     this.detail = detail
-    // Two lines, so that the letters can be large.
-    this.numbers.text = detail.replace(" · ", "\n")
-    this.numbers.getSceneObject().enabled = detail.length > 0
+    this.fillCards(detail)
     const lines = text.split("\n")
     this.title.text = lines[0]
     this.title.size = lines[0].length > LONG_TITLE ? LONG_TITLE_SIZE : TITLE_SIZE
-    this.sub.text = lines.slice(1).join("\n")
+    this.sub.text = smallLines(text).join("\n")
     this.sub.size = lines[0].length > LONG_TITLE ? LONG_SUB_SIZE : SUB_SIZE
     this.sub.getSceneObject().enabled = lines.length > 1
     this.answer.text = shortAnswer(text)
@@ -298,19 +303,23 @@ export class Panel {
   /** How far the header reaches past the room for it (cm); 0 or less fits. */
   textOverflow(): number {
     if (!this.shown) return 0
-    // The numbers run under the minus button, so they have the panel's whole width.
-    const across = [this.title, this.sub, this.numbers]
-      .filter((t) => t.getSceneObject().enabled && t.text)
-      .map((t) => textHalfWidth(t) - (t === this.numbers ? PANEL_WIDTH - 1 : this.textWidth) / 2)
+    const rooms: [Text, number][] = [
+      [this.title, this.textWidth],
+      [this.sub, PANEL_WIDTH - 1],
+    ]
+    for (const c of this.cards) rooms.push([c.name, c.back.size.x], [c.value, c.back.size.x])
+    const across = rooms
+      .filter(([t]) => t.getSceneObject().isEnabledInHierarchy && t.text)
+      .map(([t, room]) => textHalfWidth(t) - room / 2)
     return Math.max(...across, (this.subLines - MAX_SUB_LINES) * SUB_LINE)
   }
 
   private get textWidth(): number {
-    return TEXT_RIGHT - (this.hasControls ? TEXT_LEFT : PAD)
+    return PANEL_WIDTH - 2 * (this.hasControls ? BESIDE : PAD)
   }
 
   private get subLines(): number {
-    return Math.max(0, this.shown.split("\n").length - 1)
+    return smallLines(this.shown).length
   }
 
   private get titleLine(): number {
@@ -332,7 +341,7 @@ export class Panel {
   }
 
   private get detailHeight(): number {
-    return this.detail ? this.detail.split(" · ").length * DETAIL_LINE + 0.2 : 0
+    return this.detail ? CARD_HEIGHT + GAP / 2 : 0
   }
 
   private get textHeight(): number {
@@ -343,6 +352,36 @@ export class Panel {
     if (!this.hasControls) return this.header + 2 * PAD
     // Padding, header, the captioned row of ages and the button, a gap between each.
     return PAD + this.header + CAPTION_LINE + 2 * (GAP + PILL_HEIGHT) + PAD
+  }
+
+  private buildCard(i: number): {obj: SceneObject; back: RoundedRectangle; name: Text; value: Text} {
+    const obj = Shapes.child(this.full, "Card" + i)
+    const plate = Shapes.child(obj, "Plate", new vec3(0, 0, -0.3))
+    const back = plate.createComponent(RoundedRectangle.getTypeName()) as RoundedRectangle
+    back.size = new vec2(1, CARD_HEIGHT)
+    back.cornerRadius = 1.1
+    back.backgroundColor = CARD
+    back.initialize()
+    ;(plate.getComponent("Component.RenderMeshVisual") as RenderMeshVisual).renderOrder = 41
+    const name = Shapes.label(obj, "Name", "", CARD_NAME_SIZE, new vec3(0, 1.05, 0.2))
+    const value = Shapes.label(obj, "Value", "", CARD_VALUE_SIZE, new vec3(0, -0.6, 0.2))
+    name.textFill.color = MUTED
+    name.renderOrder = value.renderOrder = 50
+    obj.enabled = false
+    return {obj, back, name, value}
+  }
+
+  private fillCards(detail: string): void {
+    const shown = cardsFor(detail)
+    const width = shown.length ? (PANEL_WIDTH - 2 * PAD - (shown.length - 1) * CARD_GAP) / shown.length : 1
+    this.cards.forEach((c, i) => {
+      c.obj.enabled = i < shown.length
+      if (i >= shown.length) return
+      c.back.size = new vec2(width, CARD_HEIGHT)
+      c.name.text = shown[i].name
+      c.value.text = shown[i].value
+      c.value.textFill.color = shown[i].color
+    })
   }
 
   private buildBlocker(): void {
@@ -374,12 +413,14 @@ export class Panel {
       obj.getTransform().setLocalPosition(new vec3(x, y, z))
     this.minus.enabled = this.hasControls
     place(this.minus, PAD + MINUS / 2, -PAD - MINUS / 2)
-    const textX = this.hasControls ? (TEXT_LEFT + TEXT_RIGHT) / 2 : PANEL_WIDTH / 2
-    // The header's lines are centred together beside the button.
+    // The header's lines are centred together, level with the button where they are short.
     const top = -PAD - (this.block - this.textHeight) / 2
-    place(this.title.getSceneObject(), textX, top - this.titleLine / 2, 0.3)
-    place(this.sub.getSceneObject(), textX, top - this.titleLine - (this.subLines * this.subLine) / 2, 0.3)
-    place(this.numbers.getSceneObject(), PANEL_WIDTH / 2, -PAD - this.block - this.detailHeight / 2, 0.3)
+    place(this.title.getSceneObject(), PANEL_WIDTH / 2, top - this.titleLine / 2, 0.3)
+    place(this.sub.getSceneObject(), PANEL_WIDTH / 2, top - this.titleLine - (this.subLines * this.subLine) / 2, 0.3)
+    this.cards.forEach((c, i) => {
+      const x = PAD + c.back.size.x / 2 + i * (c.back.size.x + CARD_GAP)
+      place(c.obj, x, -PAD - this.block - GAP / 2 - CARD_HEIGHT / 2, 0.1)
+    })
     this.caption.getSceneObject().enabled = this.hasControls
     place(this.caption.getSceneObject(), PANEL_WIDTH / 2, -PAD - this.header - GAP / 2 - CAPTION_LINE / 2, 0.3)
     const rows = -PAD - this.header - GAP - CAPTION_LINE - PILL_HEIGHT / 2
@@ -423,6 +464,26 @@ export class Panel {
     this.gear.getTransform().setLocalScale(vec3.one().uniformScale(Math.max(0.001, k)))
     this.answer.getSceneObject().enabled = this.shrunk === 1
   }
+}
+
+/** The lines under the first: joined where they are short enough to read as one. */
+function smallLines(text: string): string[] {
+  const lines = text.split("\n").slice(1)
+  const joined = lines.join(" ")
+  return lines.length > 1 && joined.length <= ONE_LINE ? [joined] : lines
+}
+
+/** The numbers line, as cards: the item's height, and beside it the child's reach where that decided. */
+function cardsFor(detail: string): {name: string; value: string; color: vec4}[] {
+  if (!detail) return []
+  const [first, second] = detail.split(" · ")
+  const height = /(\d+) cm/.exec(first)!
+  const reach = /(\d+) cm/.exec(second)
+  if (!reach) return [{name: second.charAt(0).toUpperCase() + second.slice(1), value: height[0] + " up", color: AMBER}]
+  return [
+    {name: "Item height", value: height[0], color: Number(height[1]) > Number(reach[1]) ? AMBER : MINT},
+    {name: "Child reaches", value: reach[0], color: MINT},
+  ]
 }
 
 function textHalfWidth(text: Text): number {
