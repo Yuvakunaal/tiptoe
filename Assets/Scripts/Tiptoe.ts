@@ -6,7 +6,7 @@ import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interact
 import {InteractorInputType, InteractorTriggerType} from "InteractionKit.lspkg/Core/Interactor/Interactor"
 import {Bounds, Panel, makeButton, paint} from "./Panel"
 import {Badges, RADIUS as BADGE_RADIUS, Step as Badge} from "./Badges"
-import {Age, Item, Route, Step, Top, CLIMB_FROM, climbMap, findRoute, stepRises, nothingLine, nearest, planSteps, smoothOutline, walkEnd, outlines, reachLine, within, cleared} from "./RouteLogic"
+import {RULES, Age, Item, Route, Step, Top, CLIMB_FROM, climbMap, findRoute, stepRises, nothingLine, nearest, planSteps, smoothOutline, walkEnd, outlines, reachLine, within, cleared} from "./RouteLogic"
 import {Climb, TEAL, PALE, arcPath, buildClimb, moveDots, pointFor, yawFor, tint, growArc, ARC_DRAW} from "./Draw"
 import {MapView, Node, LABEL_HALF_WIDTH, LABEL_HALF_HEIGHT} from "./MapView"
 import {CELL, Found, Grid, SAME_HEIGHT, floorOf, keepRecent} from "./Surfaces"
@@ -61,6 +61,9 @@ export const climbLine = (steps: number) => `${steps} step${steps === 1 ? "" : "
 /** The dotted line from the last footprint up to the item: dot radius and spacing (cm). */
 const REACH_DOT_RADIUS = 1
 const REACH_DOT_GAP = 4.5
+/** The pinch box of a moved-away surface reaches this far above it, over the words, and below (cm). */
+const TAG_TOP = 18
+const TAG_UNDER = 4
 /** Trips a dot makes along its arc each second. */
 const DOT_SPEED = 0.6
 
@@ -631,12 +634,19 @@ export class Tiptoe extends BaseScriptComponent {
     outline.label.getSceneObject().getTransform().setWorldPosition(at)
     this.face(outline.label.getSceneObject(), at)
 
-    const xs = s.cells.map((c) => c.x)
-    const zs = s.cells.map((c) => c.z)
-    const size = new vec3(Math.max(...xs) - Math.min(...xs) + CELL, 8, Math.max(...zs) - Math.min(...zs) + CELL)
-    outline.target.getTransform().setWorldPosition(new vec3((Math.max(...xs) + Math.min(...xs)) / 2, s.y, (Math.max(...zs) + Math.min(...zs)) / 2))
+    const {middle: centre, size} = this.tagBox(s)
+    outline.target.getTransform().setWorldPosition(centre)
     const collider = outline.target.getComponent("Physics.ColliderComponent") as ColliderComponent
     collider.shape = this.box(size)
+  }
+
+  /** What can be pinched to bring a surface back: the surface itself and the words above it. */
+  private tagBox(s: Found): {middle: vec3; size: vec3} {
+    const xs = s.cells.map((c) => c.x)
+    const zs = s.cells.map((c) => c.z)
+    const size = new vec3(Math.max(...xs) - Math.min(...xs) + CELL, TAG_TOP + TAG_UNDER, Math.max(...zs) - Math.min(...zs) + CELL)
+    const y = s.y + (TAG_TOP - TAG_UNDER) / 2
+    return {middle: new vec3((Math.max(...xs) + Math.min(...xs)) / 2, y, (Math.max(...zs) + Math.min(...zs)) / 2), size}
   }
 
   private moveAway(): void {
@@ -1134,6 +1144,16 @@ export class Tiptoe extends BaseScriptComponent {
       }
     }
     for (const p of this.reachPoints()) taken.push(facing(p, 2, 2))
+    // Where "Moved away" will be once pressed: a second pinch in the same place must not undo the first.
+    const moving = this.found.find((s) => s.id === this.moveTarget)
+    let tag: Box | null = null
+    if (moving) {
+      const {middle, size} = this.tagBox(moving)
+      const corners: vec3[] = []
+      for (const x of [-0.5, 0.5])
+        for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) corners.push(middle.add(new vec3(x * size.x, y * size.y, z * size.z)))
+      tag = box(corners)
+    }
 
     const out = eye.sub(step).normalize()
     const right = vec3.up().cross(out).normalize()
@@ -1153,7 +1173,8 @@ export class Tiptoe extends BaseScriptComponent {
           const h = Math.min(own.y1, b.y1) - Math.max(own.y0, b.y0)
           if (w > 0 && h > 0) covered += w * h
         }
-        const cost = covered * 1e6 + Math.hypot(dx, dy)
+        const onTag = tag && own.x0 < tag.x1 && own.x1 > tag.x0 && own.y0 < tag.y1 && own.y1 > tag.y0 ? 1 : 0
+        const cost = onTag * 1e9 + covered * 1e6 + Math.hypot(dx, dy)
         if (cost < bestCost) {
           bestCost = cost
           best = at
@@ -1377,8 +1398,22 @@ export class Tiptoe extends BaseScriptComponent {
   // ---------------------------------------------------------------- text
 
   private say(text: string): void {
-    if (this.panel.status !== text) this.panel.say(text)
+    const detail = this.numbersFor(text)
+    if (this.panel.status !== text || this.panel.detailLine !== detail) this.panel.say(text, detail)
     this.panel.root.enabled = text.length > 0 || this.panel.controls
+  }
+
+  /** An answer about the item says what decided it: its height against the age's reach, or the floor. */
+  private numbersFor(text: string): string {
+    const answer = text === LINE_NO_ROUTE || text === LINE_FROM_FLOOR || (this.route.kind === "climb" && text === climbLine(this.route.ids.length))
+    if (!answer || !this.itemSpot || this.floorY === null) return ""
+    const h = this.itemAboveFloor().h
+    const reach = RULES[this.age].reach
+    // Low enough, yet not reached from the floor: there is nowhere to stand close enough to it.
+    if (this.route.kind !== "floor" && h <= reach) return `Item ${Math.round(h)} cm up · no floor close enough`
+    // Never "95 cm up, reach 95" for an item just out of reach.
+    const shown = h > reach ? Math.max(Math.round(h), reach + 1) : Math.round(h)
+    return `Item ${shown} cm up · floor reach ${reach} cm`
   }
 
   /** A gentle breath in the ring's light; it never changes size. Steady while aimed at. */

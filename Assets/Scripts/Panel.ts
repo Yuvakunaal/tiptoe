@@ -1,4 +1,4 @@
-// The one panel: a status, four age pills and a button, built from UI Kit components. It can be
+// The one panel: a status, a row of four age pills and a button, built from UI Kit components. It can be
 // minimised to a gear with the short answer under it. Its origin is its top-left corner.
 // Sizes are cm at 100 cm from the eye. Black is transparent on this display, so nothing is black.
 import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
@@ -10,22 +10,29 @@ import {AGES, Age} from "./RouteLogic"
 import * as Shapes from "./Shapes"
 
 const PAD = 1
-export const PILL_WIDTH = 7
-export const PILL_HEIGHT = 4
+export const PILL_WIDTH = 4.1
+export const PILL_HEIGHT = 3.6
+const PILL_GAP = 0.3
 const GAP = 1
-export const PANEL_WIDTH = 2 * PILL_WIDTH + GAP + 2 * PAD
-const MINUS = 3
+export const PANEL_WIDTH = 4 * PILL_WIDTH + 3 * PILL_GAP + 2 * PAD
+const MINUS = 2.6
 const GEAR = 5
 /** The header: a large first line and smaller ones under it. Heights of a line of each (cm). */
 const TITLE_SIZE = 100
-const LONG_TITLE_SIZE = 66
+const LONG_TITLE_SIZE = 74
 /** A first line longer than this is drawn at the smaller size, to fit. */
 const LONG_TITLE = 11
 const SUB_SIZE = 50
 /** Under a long first line the others are a message of their own, and drawn as large as fits. */
 const LONG_SUB_SIZE = 57
 const TITLE_LINE = 2.4
-const LONG_TITLE_LINE = 1.7
+const LONG_TITLE_LINE = 1.9
+/** The numbers behind an answer, under it. */
+const DETAIL_SIZE = 44
+const DETAIL_LINE = 1.9
+/** Over the row of ages, which show numbers only. */
+const CAPTION_SIZE = 40
+const CAPTION_LINE = 1.4
 const SUB_LINE = 1.3
 const LONG_SUB_LINE = 1.5
 const MAX_SUB_LINES = 2
@@ -33,7 +40,7 @@ const MAX_SUB_LINES = 2
 const TEXT_LEFT = PAD + MINUS + 0.5
 const TEXT_RIGHT = PANEL_WIDTH - 0.5
 const SMALL_SIZE = 56
-const RADIUS = 2.5
+const RADIUS = 2.2
 const SHRINK_SECONDS = 0.25
 
 const LIGHT = new vec4(1, 1, 1, 1)
@@ -49,10 +56,12 @@ const CHOSEN_HOVER = new vec4(0.85, 1, 0.97, 1)
 const CHOSEN_PRESSED = new vec4(0.55, 0.85, 0.79, 1)
 // An additive display cannot block the room, only add light to it, and every bit added takes contrast
 // from the light text in a bright room. So the backing is kept deep.
-const BACKING = new vec4(0.24, 0.29, 0.36, 1)
-const RAISED = new vec4(0.44, 0.51, 0.6, 1)
-const RAISED_HOVER = new vec4(0.55, 0.63, 0.73, 1)
-const RAISED_PRESSED = new vec4(0.33, 0.39, 0.47, 1)
+const BACKING = new vec4(0.11, 0.16, 0.21, 1)
+const EDGE = new vec4(0.16, 0.42, 0.4, 1)
+const MINT = new vec4(0.6, 0.96, 0.86, 1)
+const RAISED = new vec4(0.27, 0.34, 0.42, 1)
+const RAISED_HOVER = new vec4(0.4, 0.49, 0.59, 1)
+const RAISED_PRESSED = new vec4(0.2, 0.26, 0.33, 1)
 
 const contentOf = new Map<Button, ReturnType<typeof addContentToElement>>()
 
@@ -135,6 +144,9 @@ export class Panel {
   private answer: Text
   private title: Text
   private sub: Text
+  private numbers: Text
+  private caption: Text
+  private detail = ""
   private pills = new Map<Age, {obj: SceneObject; button: Button; content: ReturnType<typeof addContentToElement>}>()
   private action: SceneObject
   private hasControls = false
@@ -159,20 +171,29 @@ export class Panel {
     this.backing.cornerRadius = RADIUS
     this.backing.backgroundColor = BACKING
     this.backing.initialize()
+    this.backing.border = true
+    this.backing.borderSize = 0.18
+    this.backing.borderColor = EDGE
     ;(back.getComponent("Component.RenderMeshVisual") as RenderMeshVisual).renderOrder = 40
     this.buildBlocker()
 
     this.title = Shapes.label(this.full, "Status", "", TITLE_SIZE, vec3.zero())
     this.sub = Shapes.label(this.full, "StatusMore", "", SUB_SIZE, vec3.zero())
+    this.numbers = Shapes.label(this.full, "StatusDetail", "", DETAIL_SIZE, vec3.zero())
+    this.caption = Shapes.label(this.full, "AgeCaption", "Age in months", CAPTION_SIZE, vec3.zero())
     this.answer = Shapes.label(this.mini, "Answer", "", SMALL_SIZE, vec3.zero())
     for (const text of [this.title, this.sub, this.answer]) {
       text.textFill.color = LIGHT
       text.renderOrder = 50
     }
+    this.numbers.textFill.color = MINT
+    this.numbers.renderOrder = 50
+    this.caption.textFill.color = LIGHT
+    this.caption.renderOrder = 50
 
     AGES.forEach((a, i) => {
       const obj = Shapes.child(this.full, "Age" + a)
-      const button = makeButton(obj, new vec3(PILL_WIDTH, PILL_HEIGHT, 1), a + " mo", 72)
+      const button = makeButton(obj, new vec3(PILL_WIDTH, PILL_HEIGHT, 1), String(a), 72)
       button.onTriggerUp.add(() => handlers.onAge(a))
       this.pills.set(a, {obj, button, content: contentOf.get(button)!})
     })
@@ -199,7 +220,7 @@ export class Panel {
   setControls(on: boolean): void {
     if (on === this.hasControls) return
     this.hasControls = on
-    this.say(this.shown)
+    this.say(this.shown, this.detail)
   }
 
   get controls(): boolean {
@@ -211,8 +232,11 @@ export class Panel {
   }
 
   /** A first, large line, and up to two small ones under it, split at line breaks. */
-  say(text: string): void {
+  say(text: string, detail: string = ""): void {
     this.shown = text
+    this.detail = detail
+    this.numbers.text = detail
+    this.numbers.getSceneObject().enabled = detail.length > 0
     const lines = text.split("\n")
     this.title.text = lines[0]
     this.title.size = lines[0].length > LONG_TITLE ? LONG_TITLE_SIZE : TITLE_SIZE
@@ -225,6 +249,10 @@ export class Panel {
 
   get status(): string {
     return this.shown
+  }
+
+  get detailLine(): string {
+    return this.detail
   }
 
   /** The line under the gear, while minimised. */
@@ -269,9 +297,10 @@ export class Panel {
   /** How far the header reaches past the room for it (cm); 0 or less fits. */
   textOverflow(): number {
     if (!this.shown) return 0
-    const across = [this.title, this.sub]
+    // The numbers run under the minus button, so they have the panel's whole width.
+    const across = [this.title, this.sub, this.numbers]
       .filter((t) => t.getSceneObject().enabled && t.text)
-      .map((t) => textHalfWidth(t) - this.textWidth / 2)
+      .map((t) => textHalfWidth(t) - (t === this.numbers ? PANEL_WIDTH - 1 : this.textWidth) / 2)
     return Math.max(...across, (this.subLines - MAX_SUB_LINES) * SUB_LINE)
   }
 
@@ -293,13 +322,26 @@ export class Panel {
 
   /** The row beside the minus button: as tall as the header needs, and never less than the button. */
   private get block(): number {
-    return Math.max(MINUS, this.titleLine + this.subLines * this.subLine)
+    return Math.max(MINUS, this.textHeight)
+  }
+
+  /** The header and, under it, the numbers. */
+  private get header(): number {
+    return this.block + this.detailHeight
+  }
+
+  private get detailHeight(): number {
+    return this.detail ? DETAIL_LINE : 0
+  }
+
+  private get textHeight(): number {
+    return this.titleLine + this.subLines * this.subLine
   }
 
   private get height(): number {
-    if (!this.hasControls) return this.block + 2 * PAD
-    // Padding, header, two rows of pills and the button, a gap between each.
-    return PAD + this.block + 3 * (GAP + PILL_HEIGHT) + PAD
+    if (!this.hasControls) return this.header + 2 * PAD
+    // Padding, header, the captioned row of ages and the button, a gap between each.
+    return PAD + this.header + CAPTION_LINE + 2 * (GAP + PILL_HEIGHT) + PAD
   }
 
   private buildBlocker(): void {
@@ -333,18 +375,20 @@ export class Panel {
     place(this.minus, PAD + MINUS / 2, -PAD - MINUS / 2)
     const textX = this.hasControls ? (TEXT_LEFT + TEXT_RIGHT) / 2 : PANEL_WIDTH / 2
     // The header's lines are centred together beside the button.
-    const top = -PAD - (this.block - this.titleLine - this.subLines * this.subLine) / 2
+    const top = -PAD - (this.block - this.textHeight) / 2
     place(this.title.getSceneObject(), textX, top - this.titleLine / 2, 0.3)
     place(this.sub.getSceneObject(), textX, top - this.titleLine - (this.subLines * this.subLine) / 2, 0.3)
-    const rows = -PAD - this.block - GAP - PILL_HEIGHT / 2
+    place(this.numbers.getSceneObject(), PANEL_WIDTH / 2, -PAD - this.block - DETAIL_LINE / 2, 0.3)
+    this.caption.getSceneObject().enabled = this.hasControls
+    place(this.caption.getSceneObject(), PANEL_WIDTH / 2, -PAD - this.header - GAP / 2 - CAPTION_LINE / 2, 0.3)
+    const rows = -PAD - this.header - GAP - CAPTION_LINE - PILL_HEIGHT / 2
     AGES.forEach((a, i) => {
       const obj = this.pills.get(a)!.obj
       obj.enabled = this.hasControls
-      const column = i % 2
-      place(obj, PAD + PILL_WIDTH / 2 + column * (PILL_WIDTH + GAP), rows - Math.floor(i / 2) * (PILL_HEIGHT + GAP))
+      place(obj, PAD + PILL_WIDTH / 2 + i * (PILL_WIDTH + PILL_GAP), rows)
     })
     this.action.enabled = this.hasControls
-    place(this.action, PANEL_WIDTH / 2, rows - 2 * (PILL_HEIGHT + GAP))
+    place(this.action, PANEL_WIDTH / 2, rows - PILL_HEIGHT - GAP)
     this.placeAnswer()
     this.placeShrink()
   }

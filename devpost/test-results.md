@@ -255,3 +255,38 @@ starts on a control or finds no surface, so it cannot be ruled out. Which happen
 | about 19:27 | Sunlit Room | c5_hide_again | Lens Studio quit, no crash report; relaunched | pass |
 
 The Mac's display was off from 20:21 to 01:09 on the first night.
+
+## Panel redesign, branch ui-judges (2026-12-29)
+
+Changes: a shorter, darker panel; the four ages in one row under "Age in months" (19.3 cm wide,
+buttons 4.1 x 3.6 cm); a line under each item answer with the item's height and the age's floor
+reach, or "no floor close enough" when the height is within reach but there is nowhere to stand.
+Surface detection and route rules are unchanged. No test was changed. Unit tests: **47 of 47**.
+
+### "Moved away" tag: two faults, both fixed
+
+- A click on the words did nothing: the pinch box was a flat slab on the surface, under them. It now
+  reaches over the words.
+- `m9_pointer` got no hover on the tag: the mouse still rested where "Move this away" had been, and
+  the new tag's box was under it, so the mouse took the hover first. The button is now placed off the
+  surface it removes, which also stops a second click in the same place from undoing the first.
+
+### Final code, every scenario in both rooms
+
+All passed, `m9_pointer` 5 of 5 on all 13 controls in both rooms, except these first runs. **Each is
+flaky or unexplained; cause not proven.**
+
+| Room | Scenario | Failure | After |
+|---|---|---|---|
+| Colorful Home | m2_levels | "level 2 after level 1" | passed on the next run |
+| Colorful Home | m4_move | "the map to update" (2 s limit), **twice in a row** | passed 5 of 5; updates 0.56 to 1.04 s |
+| Colorful Home | m5_check | one surface missing after Back to map | passed on the next run |
+| Sunlit Room | m2_levels | "level 2 after level 1" | passed on the next run |
+
+`m1_map` passed in both rooms in that run. One run each says nothing about its late surfaces, recorded
+above; it also drew a surface after 4.71 s in Colorful Home earlier the same day, on this branch.
+
+`m5_check` also failed once with "hidden again" on a wider version of the panel. In a later run the
+pinch passed well below the panel, so the panel was not blocking it there.
+
+Not tested: Evening Room, a real headset.
