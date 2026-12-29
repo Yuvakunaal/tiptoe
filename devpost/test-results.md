@@ -199,6 +199,10 @@ a live scan can differ.
 | Old (3c17ec5, separate copy) | 5 of 5 | 4 of 5 |
 | Final | **1 of 5** | 4 of 5 |
 
+**In Colorful Home m1_map passed 1 of 5, against 5 of 5 on 3c17ec5.** Surfaces were drawn after 2.4
+to 4.0 s: **new since the footprint rule, not a known flaky failure.** One further run failed on "no
+floor path" (no branch of the floor tree ends at the climb), cause not found.
+
 No "taken away" failure in the 10 final runs (that was the condition for going back). The failures:
 
 - Colorful Home, 3 runs: a surface drawn late (68 cm after 2.80 s; 43 cm after 3.97 s and 2.36 s).
