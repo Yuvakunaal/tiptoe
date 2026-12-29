@@ -290,3 +290,21 @@ above; it also drew a surface after 4.71 s in Colorful Home earlier the same day
 pinch passed well below the panel, so the panel was not blocking it there.
 
 Not tested: Evening Room, a real headset.
+
+## Plain-wording round, branch ui-loop (2026-12-29)
+
+Changes: the map label says "child reaches N cm"; "No route found" adds "This is not a safety
+check"; the item height and "Age in months" lines are larger; settled map lines are fainter; the map
+label draws above the arcs. Surface detection and route rules are unchanged. No test was changed.
+Unit tests: **47 of 47**.
+
+Every scenario passed in both rooms, `m9_pointer` 5 of 5 on all 13 controls. The map label draw order
+was changed after the Sunlit Room run, and that run was not repeated.
+
+**Hang:** `m9_pointer` in Colorful Home, started 23:02:44, hit the 600 s limit. It had been
+interrupted from the terminal while running, so the two may be connected; **cause not proven**. The
+next run passed, finishing by 23:30:54. `m5_check` passed on rerun but took longer than the 60 s the
+tool call waits.
+
+The number of surfaces on the Sunlit Room map differed between runs (3, 4 and 5) with detection
+unchanged; cause not examined.

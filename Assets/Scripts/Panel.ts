@@ -28,11 +28,11 @@ const LONG_SUB_SIZE = 57
 const TITLE_LINE = 2.4
 const LONG_TITLE_LINE = 1.9
 /** The numbers behind an answer, under it. */
-const DETAIL_SIZE = 44
-const DETAIL_LINE = 1.9
+const DETAIL_SIZE = 54
+const DETAIL_LINE = 1.7
 /** Over the row of ages, which show numbers only. */
-const CAPTION_SIZE = 40
-const CAPTION_LINE = 1.4
+const CAPTION_SIZE = 48
+const CAPTION_LINE = 1.6
 const SUB_LINE = 1.3
 const LONG_SUB_LINE = 1.5
 const MAX_SUB_LINES = 2
@@ -235,7 +235,8 @@ export class Panel {
   say(text: string, detail: string = ""): void {
     this.shown = text
     this.detail = detail
-    this.numbers.text = detail
+    // Two lines, so that the letters can be large.
+    this.numbers.text = detail.replace(" · ", "\n")
     this.numbers.getSceneObject().enabled = detail.length > 0
     const lines = text.split("\n")
     this.title.text = lines[0]
@@ -331,7 +332,7 @@ export class Panel {
   }
 
   private get detailHeight(): number {
-    return this.detail ? DETAIL_LINE : 0
+    return this.detail ? this.detail.split(" · ").length * DETAIL_LINE + 0.2 : 0
   }
 
   private get textHeight(): number {
@@ -378,7 +379,7 @@ export class Panel {
     const top = -PAD - (this.block - this.textHeight) / 2
     place(this.title.getSceneObject(), textX, top - this.titleLine / 2, 0.3)
     place(this.sub.getSceneObject(), textX, top - this.titleLine - (this.subLines * this.subLine) / 2, 0.3)
-    place(this.numbers.getSceneObject(), PANEL_WIDTH / 2, -PAD - this.block - DETAIL_LINE / 2, 0.3)
+    place(this.numbers.getSceneObject(), PANEL_WIDTH / 2, -PAD - this.block - this.detailHeight / 2, 0.3)
     this.caption.getSceneObject().enabled = this.hasControls
     place(this.caption.getSceneObject(), PANEL_WIDTH / 2, -PAD - this.header - GAP / 2 - CAPTION_LINE / 2, 0.3)
     const rows = -PAD - this.header - GAP - CAPTION_LINE - PILL_HEIGHT / 2

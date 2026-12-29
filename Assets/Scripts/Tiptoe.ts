@@ -52,7 +52,7 @@ export const mapLine = (n: number) => `${n} surface${n === 1 ? "" : "s"}\nReacha
 const NOTHING_AFTER = 3
 export const LINE_NEW_SPOT = "Pinch a new spot"
 export const LINE_LOOKING = "Looking..."
-export const LINE_NO_ROUTE = "No route found\nin what you\nscanned"
+export const LINE_NO_ROUTE = "No route found\nThis is not a\nsafety check"
 export const LINE_FROM_FLOOR = "Within reach\nfrom the floor"
 export const LINE_MOVE = "Move this away"
 export const LINE_MOVED = "Moved away"
@@ -1410,10 +1410,10 @@ export class Tiptoe extends BaseScriptComponent {
     const h = this.itemAboveFloor().h
     const reach = RULES[this.age].reach
     // Low enough, yet not reached from the floor: there is nowhere to stand close enough to it.
-    if (this.route.kind !== "floor" && h <= reach) return `Item ${Math.round(h)} cm up · no floor close enough`
+    if (this.route.kind !== "floor" && h <= reach) return `Item ${Math.round(h)} cm up · nowhere to stand by it`
     // Never "95 cm up, reach 95" for an item just out of reach.
     const shown = h > reach ? Math.max(Math.round(h), reach + 1) : Math.round(h)
-    return `Item ${shown} cm up · floor reach ${reach} cm`
+    return `Item ${shown} cm up · child reaches ${reach} cm`
   }
 
   /** A gentle breath in the ring's light; it never changes size. Steady while aimed at. */

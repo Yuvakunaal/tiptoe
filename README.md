@@ -30,7 +30,7 @@ The map is the main mode. It opens once the Lens has seen the floor and somethin
    of a branch, an arc and two hands go up onto each surface.
 4. Each surface has an outline tinted by level: teal for one climb, amber for two, pink for three
    or more.
-5. Look at a surface to read "hands reach N cm": its height plus the child's reach.
+5. Look at a surface to read "child reaches N cm": its height plus the child's reach.
 6. Pinch a footprint on furniture, then "Move this away". The map is drawn again without that
    surface. Pinch the dimmed surface to bring it back.
 

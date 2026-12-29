@@ -6,7 +6,7 @@ import * as Shapes from "./Shapes"
 
 /** Level 1, level 2, level 3 and up. */
 export const LEVEL_COLORS = [new vec4(0.45, 1.0, 0.9, 1), new vec4(1.0, 0.85, 0.35, 1), new vec4(1.0, 0.55, 0.7, 1)]
-export const reachLine = (cm: number) => `hands reach ${cm} cm`
+export const reachLine = (cm: number) => `child reaches ${cm} cm`
 
 /** Seconds: a level starts this long after the one below it. All three are drawn inside 2 s. */
 const LEVEL_GAP = 0.7
@@ -78,7 +78,7 @@ export class MapView {
   ) {
     this.root = Shapes.child(parent, "ClimbMap")
     this.trunkRoot = Shapes.child(this.root, "Trunk")
-    this.trunkMaterial = Shapes.flatMaterial(this.flat, Draw.tint(Draw.TEAL, 0.8))
+    this.trunkMaterial = Shapes.flatMaterial(this.flat, Draw.tint(Draw.TEAL, 0.5))
   }
 
   /** The floor footprints: one tree from one spot. */
@@ -282,7 +282,7 @@ export class MapView {
 
     const label = Shapes.label(root, "ReachLabel", "", LABEL_SIZE, vec3.zero())
     // Arcs and outlines of surfaces behind it would otherwise run through the words.
-    label.renderOrder = 30
+    label.renderOrder = 33
     label.getSceneObject().enabled = false
 
     const node: Node = {
@@ -408,12 +408,12 @@ export class MapView {
   private dim(node: Node): void {
     node.dimmed = true
     node.climb.dots.forEach((d) => (d.enabled = false))
-    node.printMaterial.mainPass.baseColor = Draw.tint(Draw.TEAL, 0.55)
-    node.tintMaterial.mainPass.baseColor = Draw.tint(node.tintMaterial.mainPass.baseColor, 0.24)
-    node.rimMaterial.mainPass.baseColor = Draw.tint(node.rimMaterial.mainPass.baseColor, 0.75)
+    node.printMaterial.mainPass.baseColor = Draw.tint(Draw.TEAL, 0.4)
+    node.tintMaterial.mainPass.baseColor = Draw.tint(node.tintMaterial.mainPass.baseColor, 0.16)
+    node.rimMaterial.mainPass.baseColor = Draw.tint(node.rimMaterial.mainPass.baseColor, 0.65)
     // Arc, dots, hands.
     const [arc, , hands] = node.climb.materials
-    arc.mainPass.baseColor = Draw.tint(arc.mainPass.baseColor, 0.4)
+    arc.mainPass.baseColor = Draw.tint(arc.mainPass.baseColor, 0.3)
     hands.mainPass.baseColor = Draw.tint(hands.mainPass.baseColor, 0.3)
   }
 
