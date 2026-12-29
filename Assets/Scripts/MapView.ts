@@ -1,6 +1,6 @@
 // Draws the climb map: a tree of footprints along the floor from one spot, then for every surface a
 // child can get onto, an arc and hands up to it and an outline tinted by level.
-import {Age, RULES, Reached, Step, Top, climbSteps, floorTree, inward, middleOf, smoothOutline, stepRises, upLine} from "./RouteLogic"
+import {Age, RULES, Reached, Step, Top, climbSteps, floorTree, inward, middleOf, outlines, within, drawnAt, smoothOutline, stepRises, upLine} from "./RouteLogic"
 import * as Draw from "./Draw"
 import * as Shapes from "./Shapes"
 
@@ -106,6 +106,7 @@ export class MapView {
     this.nodes.forEach((node) => this.remove(node, now))
     this.trunk.forEach((p) => p.obj.destroy())
     this.trunk.clear()
+    this.trunkSeen = ""
   }
 
   private remove(node: Node, now: number): void {
@@ -117,11 +118,15 @@ export class MapView {
     this.fading.push({node, start: now})
   }
 
-  /** Brings the drawing up to date. A node already drawn stays as it is unless its way up changed. */
+  /**
+   * Brings the drawing up to date. A node already drawn stays as it is unless its way up changed or
+   * the scan has grown over it, and then only goes once there is a new one to put in its place.
+   */
   update(map: Reached[], tops: Top[], floorY: number, age: Age, start: {x: number; z: number}, time: number, eye: vec3): void {
+    const outs = outlines(tops)
+    const inside = (s: Step) => within(drawnAt(s), s.h, outs, 0)
     this.nodes.forEach((node) => {
-      const r = map.find((m) => m.id === node.id)
-      if (!r || r.level !== node.level || r.from !== node.from) this.remove(node, time)
+      if (!map.some((m) => m.id === node.id)) this.remove(node, time)
     })
     const surfaceOf = (id: number) => tops.find((s) => s.id === id)!
     const highest = map.reduce((n, r) => Math.max(n, r.level), 0)
@@ -129,21 +134,29 @@ export class MapView {
     for (const r of map) {
       const surface = surfaceOf(r.id)
       const old = this.nodes.get(r.id)
-      if (old) {
-        this.settle(old, surface, r.from ? surfaceOf(r.from) : null, floorY, eye)
+      const changed = old !== undefined && (old.level !== r.level || old.from !== r.from)
+      const grown = old !== undefined && (inside(old.takeOff) || old.prints.some((p) => inside(p.step)))
+      const from = r.from ? surfaceOf(r.from) : null
+      let steps: Step[] = []
+      // A surface held on the map while the scan lost it may have nowhere left to start from.
+      if (!old || changed || grown) steps = climbSteps(surface, from, start, tops)
+      if (steps.findIndex((s) => s.on === surface.id) < 1) {
+        if (!old) continue
+        this.settle(old, surface, old.from ? surfaceOf(old.from) : null, floorY, eye)
         this.shapeTint(old, surface, floorY)
         this.write(old, surface, age)
         continue
       }
+      if (old) this.remove(old, time)
       const below = this.nodes.get(r.from)
-      const at = Math.max(time, below ? below.start + LEVEL_GAP : time + (r.level - 1) * LEVEL_GAP)
-      const from = r.from ? surfaceOf(r.from) : null
-      const node = this.build(r, surface, from, floorY, age, start, eye, at)
+      // Redrawn because the scan has grown over it: in place at once, not animated again.
+      const at = old && !changed ? old.start : Math.max(time, below ? below.start + LEVEL_GAP : time + (r.level - 1) * LEVEL_GAP)
+      const node = this.build(r, surface, from, steps, floorY, age, eye, at)
       node.animUntil = at + (r.level === highest ? LAST_ANIMATES : LEVEL_GAP)
       this.write(node, surface, age)
       this.nodes.set(r.id, node)
     }
-    this.growTrunk(floorY, start, time)
+    this.growTrunk(floorY, start, time, tops)
   }
 
   /** The label's two lines: how far up the last climb is, and how high hands reach from there. */
@@ -153,15 +166,21 @@ export class MapView {
     if (node.label.text !== text) node.label.text = text
   }
 
+  private trunkSeen = ""
+
   /** Redraws the floor tree where it changed. */
-  private growTrunk(floorY: number, start: {x: number; z: number}, time: number): void {
+  private growTrunk(floorY: number, start: {x: number; z: number}, time: number, tops: Top[]): void {
     // Each branch ends where its arc starts. The arc stays as built while its surface fills in,
     // so the end is taken from the arc and not from the surface's shape now.
     const ends: {x: number; z: number}[] = []
     this.nodes.forEach((node) => node.level === 1 && ends.push(node.climb.path(0)))
+    // Finding ways round furniture is not free: only when an end or an outline moves.
+    const seen = JSON.stringify([start, ends, outlines(tops).map((o) => o.ring)], (_, v) => (typeof v === "number" ? Math.round(v) : v))
+    if (seen === this.trunkSeen) return
+    this.trunkSeen = seen
     const wanted = new Set<string>()
-    for (const step of floorTree(start, ends)) {
-      const key = [step.x, step.z, step.headingX * 10, step.headingZ * 10].map((n) => Math.round(n / 3)).join()
+    for (const step of floorTree(start, ends, tops)) {
+      const key = [step.x, step.z, step.headingX * 10, step.headingZ * 10].map((n) => Math.round(n / 3)).concat(step.side).join()
       wanted.add(key)
       if (this.trunk.has(key)) continue
       const obj = Shapes.child(this.trunkRoot, "TreePrint")
@@ -215,9 +234,9 @@ export class MapView {
     r: Reached,
     surface: Top,
     from: Top | null,
+    steps: Step[],
     floorY: number,
     age: Age,
-    start: {x: number; z: number},
     eye: vec3,
     at: number
   ): Node {
@@ -227,7 +246,6 @@ export class MapView {
     const tintMaterial = Shapes.flatMaterial(this.flat, Draw.tint(color, 0.32))
     const rimMaterial = Shapes.flatMaterial(this.flat, Draw.tint(color, 0.9))
 
-    const steps = climbSteps(surface, from, start)
     const first = steps.findIndex((s) => s.on === surface.id)
     // Footprints already on the surface below are not drawn a second time.
     const there: vec3[] = []

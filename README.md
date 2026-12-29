@@ -74,6 +74,16 @@ The reach and step numbers below are **our assumptions, not research**.
   that holds the item.
 - Check an item gives no answer until the scan within 1 m of the spot has held still for about 1 s.
 
+A child never stands under or inside a raised surface: no footprint, standing point or arc start
+lies within 10 cm of a scanned surface that is higher than where the child is, seen from above, and
+the dotted reach line goes past furniture, not through it. The 10 cm applies when a route is planned.
+If the scan grows afterwards, what is drawn may end up closer than that, but not inside a surface's
+outline. One exception: a climb already on the map is not removed, so if the scan grows over its
+start and there is no other place to start, the old one stays.
+
+It is also **my assumption** that behind furniture holding the item, a child only stands on floor the
+scan saw. There is usually a wall there, which the scan does not report.
+
 ## Known limits
 
 - The map shows only what has been scanned, and counts can differ from one launch to the next.

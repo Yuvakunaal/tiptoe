@@ -43,6 +43,18 @@ These are my assumptions, not research facts. The climb map uses them unchanged.
 - Reach is measured up from where the child stands, and no more than 30 cm sideways, including from the floor (default).
 - **A child can't reach through a surface.** "Within reach from the floor" only counts from floor
   outside the outline of the surface holding the item. Gaps inside the outline count as surface.
+- **A child never stands under or inside a raised surface** (approved 2026-12-28). No footprint,
+  standing point or arc start may lie within any scanned surface's outline (seen from above), with a
+  10 cm margin. Reach (30 cm sideways) is measured from the last valid standing point, and the dotted
+  reach line must not pass through furniture. Applies to the map and to Check an item.
+  - The 10 cm margin applies when a route is planned. If the scan grows afterwards, nothing drawn may
+    be inside a surface outline, but it may be closer than 10 cm (approved 2026-12-29).
+  - A climb already drawn on the map is never removed because the scan grew over its start: with no
+    new valid start, the old one stays (approved 2026-12-29).
+  - "Under" means lower than it by more than 3 cm, so a child can stand on a surface and on others at
+    the same height (default).
+- **Behind furniture that holds the item, a child only stands on floor the scan saw** (my assumption,
+  approved 2026-12-28): there is usually a wall there, which the scan does not report.
 - Fewest hops wins, then shortest (default). The current route is kept while it still works (default).
 - **Within reach from the floor:** footprints walk straight to the item on the floor, a handprint appears on it, and the text reads "Within reach from the floor." No climb is shown. Changing the age rechecks it.
 - **No route:** the text reads "No route found in what you scanned". No partial climb is shown (default).

@@ -181,7 +181,9 @@ export function footprintPolys(side: number): Poly[] {
     [3.0, -2.6, 2.35],
     [3.5, -1.7, 1.2],
   ]
-  const at = (x: number, y: number) => new vec3(x * side, 0, -y)
+  // side 0 is a print set on the line walked: it still needs a foot's width.
+  const mirror = side || 1
+  const at = (x: number, y: number) => new vec3(x * mirror, 0, -y)
   const polys: Poly[] = []
   for (let i = 0; i + 1 < sole.length; i++) {
     const [y0, in0, out0] = sole[i]
@@ -196,7 +198,7 @@ export function footprintPolys(side: number): Poly[] {
     [2.65, 4.75, 0.5, 0.7],
     [3.6, 3.85, 0.43, 0.6],
   ]
-  return polys.concat(toes.map(([x, y, rx, ry]) => ellipse(x * side, y, rx, ry, true)))
+  return polys.concat(toes.map(([x, y, rx, ry]) => ellipse(x * mirror, y, rx, ry, true)))
 }
 
 /** A small hand, about 7 cm, upright in the XY plane. */

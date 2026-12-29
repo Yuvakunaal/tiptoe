@@ -1,7 +1,7 @@
 // Run from the repo root: node --test tests/route.test.ts
 import {test} from "node:test"
 import assert from "node:assert/strict"
-import {findRoute, planSteps, nearest, walkEnd, climbEdge, outlineHolding, climbMap, climbSteps, floorTree, smoothOutline, stepRises, upLine, nothingLine, RULES} from "../Assets/Scripts/RouteLogic.ts"
+import {findRoute, planSteps, nearest, walkEnd, climbEdge, outlineHolding, climbMap, climbSteps, floorTree, smoothOutline, stepRises, upLine, nothingLine, reachLine, RULES} from "../Assets/Scripts/RouteLogic.ts"
 import type {Age, Item, Reached, Top} from "../Assets/Scripts/RouteLogic.ts"
 import {Grid, floorOf, keepRecent} from "../Assets/Scripts/Surfaces.ts"
 
@@ -33,7 +33,9 @@ test("within reach from the floor at 36 months, a climb at 18", () => {
 
 test("reach from the floor is no more than 30 cm sideways over a low surface", () => {
   assert.equal(route({x: 200, z: 30, h: 90}, 36).kind, "climb")
-  assert.equal(route({x: 170, z: 30, h: 90}, 36).kind, "floor")
+  assert.equal(route({x: 170, z: 30, h: 90}, 36, [SEAT]).kind, "floor")
+  // With the table there too, the 20 cm between them is within 10 cm of one or the other.
+  assert.equal(route({x: 170, z: 30, h: 90}, 36).kind, "climb")
 })
 
 test("no standing in a narrow slot between furniture and a wall", () => {
@@ -238,9 +240,11 @@ test("map: levels count the climbs from the floor", () => {
 })
 
 test("map: unreached surfaces are left out", () => {
-  const shelf = top(3, 160, 160, 0, 80, 60)
+  const shelf = top(3, 160, 300, 0, 80, 60)
   const far = top(4, 85, 600, 0, 40, 40)
   assert.deepEqual(levels([SEAT, TABLE, shelf, far]).map((r) => r[0]), [1, 2])
+  // The same shelf hung over the table: nobody can stand on the table under it.
+  assert.deepEqual(levels([SEAT, TABLE, top(3, 160, 160, 0, 80, 60)]).map((r) => r[0]), [1])
 })
 
 test("map: a surface at the same or a lower height is a further level", () => {
@@ -384,4 +388,100 @@ test("nothing to climb: the line gives that age's reach from the floor", () => {
   for (const [age, cm] of [[12, 87], [18, 95], [24, 101], [36, 112]] as [Age, number][]) {
     assert.equal(nothingLine(age).split("\n").join(" "), `Nothing to climb. Hands still reach ${cm} cm from the floor`)
   }
+})
+
+// ---------------------------------------------------------------- nobody stands under or inside furniture
+
+type Rect = [x0: number, x1: number, z0: number, z1: number]
+/** How far a point is from a rectangle; 0 inside. */
+const clearOf = (p: {x: number; z: number}, [x0, x1, z0, z1]: Rect) =>
+  Math.hypot(Math.max(0, x0 - p.x, p.x - x1), Math.max(0, z0 - p.z, p.z - z1))
+/** Where a print is drawn: left and right feet sit 4.5 cm either side of the line walked. */
+const drawn = (s: {x: number; z: number; headingX: number; headingZ: number; side: number}) => ({
+  x: s.x - s.headingZ * s.side * 4.5,
+  z: s.z + s.headingX * s.side * 4.5,
+})
+function floorPrintsClear(steps: ReturnType<typeof planSteps>, ...rects: Rect[]) {
+  const floor = steps.filter((s) => s.on === 0)
+  assert.ok(floor.length > 0, "there are floor prints")
+  for (const s of floor) {
+    for (const r of rects) assert.ok(clearOf(drawn(s), r) >= 10, `print at ${drawn(s).x.toFixed(0)}, ${drawn(s).z.toFixed(0)} is ${clearOf(drawn(s), r).toFixed(1)} cm from ${r}`)
+  }
+}
+
+// A low sideboard along a wall, a little out from it: the walk starts in front.
+const SIDEBOARD = top(1, 37, -140, -500, 280, 60)
+const BOARD: Rect = [-140, 140, -500, -440]
+
+test("rule: the walk to an item on a sideboard never goes inside the sideboard", () => {
+  for (const x of [0, 60]) {
+    const item = {x, z: -481, h: 37}
+    const r = findRoute([SIDEBOARD], item, 18, START)
+    floorPrintsClear(planSteps(r, [SIDEBOARD], item, {x: 85, z: -345}), BOARD)
+  }
+})
+
+test("rule: a floor walk goes round furniture in the way", () => {
+  const block = top(1, 40, -40, 80, 80, 40)
+  const item = {x: 0, z: 190, h: 60}
+  floorPrintsClear(planSteps({kind: "floor", ids: []}, [block], item, {x: 0, z: 0}), [-40, 40, 80, 120])
+})
+
+test("rule: a climb starts from floor clear of the furniture, in a route and on the map", () => {
+  const item = {x: 115, z: 20, h: 130}
+  const seat: Rect = [100, 140, 0, 40]
+  floorPrintsClear(planSteps(route(item, 18, [SEAT]), [SEAT], item, START), seat)
+  floorPrintsClear(climbSteps(SEAT, null, START), seat)
+})
+
+test("rule: the map's floor paths keep out of furniture", () => {
+  const block = top(1, 40, 80, -30, 40, 60)
+  const tree = floorTree(START, [{x: 200, z: 0}], [block])
+  floorPrintsClear(tree, [80, 120, -30, 30])
+  assert.ok(tree.some((s) => Math.hypot(s.x - 200, s.z) < 0.1), "still reaches the end")
+})
+
+test("rule: no standing under a higher surface, on the floor or on furniture", () => {
+  const shelf = top(1, 120, 0, 100, 60, 60)
+  const item = {x: 30, z: 130, h: 60}
+  // The item is 30 cm in from every side of the shelf above: nowhere to stand within reach.
+  assert.equal(route(item, 36, [shelf]).kind, "none")
+  assert.deepEqual(climbMap([SEAT, top(2, 120, 100, 0, 40, 40)], 36, START).map((r) => r.id), [])
+})
+
+test("rule: a surface with no clear floor beside it cannot be climbed from the floor", () => {
+  const stool = top(1, 40, 100, 100, 20, 20)
+  const around = [top(2, 100, 60, 60, 100, 30), top(3, 100, 60, 130, 100, 30), top(4, 100, 60, 90, 30, 40), top(5, 100, 130, 90, 30, 40)]
+  assert.deepEqual(climbMap([stool], 18, START).map((r) => r.id), [1])
+  assert.ok(!climbMap([stool, ...around], 18, START).some((r) => r.id === 1))
+})
+
+test("rule: the dotted reach line does not pass through furniture", () => {
+  const item = {x: 120, z: 20, h: 45}
+  // Standing on the floor in front of a seat, with the item on it.
+  const line = reachLine({x: 80, z: 20, h: 0}, item, [SEAT])
+  for (let i = 1; i < line.length; i++) {
+    for (let t = 0; t <= 1; t += 0.02) {
+      const at = (k: "x" | "z" | "h") => line[i - 1][k] + (line[i][k] - line[i - 1][k]) * t
+      assert.ok(!(clearOf({x: at("x"), z: at("z")}, [100, 140, 0, 40]) === 0 && at("h") < 42), "through the seat")
+    }
+  }
+  assert.deepEqual(line.at(-1), {x: 120, z: 20, h: 45})
+  // In the open it stays one straight line.
+  assert.equal(reachLine({x: 0, z: 0, h: 0}, {x: 20, z: 0, h: 80}, [SEAT]).length, 2)
+})
+
+test("rule: nobody stands on unseen floor behind the furniture the item is on", () => {
+  // Floor seen only in front of the sideboard; the wall is just behind it.
+  const floor = top(9, 0, -150, -430, 300, 140)
+  const item = {x: 0, z: -481, h: 37}
+  assert.deepEqual(findRoute([floor, SIDEBOARD], item, 18, START), {kind: "climb", ids: [1]})
+  assert.equal(findRoute([floor, SIDEBOARD], item, 12, START).kind, "none")
+})
+
+test("rule: a slightly taller thing at one end of a sideboard does not stop a child standing at the other", () => {
+  const taller = top(2, 41, -125, -490, 40, 40)
+  const item = {x: 60, z: -499, h: 123}
+  const room = [top(1, 36, -80, -500, 220, 50), taller]
+  assert.deepEqual(findRoute(room, item, 18, START), {kind: "climb", ids: [1]})
 })

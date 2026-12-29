@@ -23,7 +23,8 @@ const CELL = 10
 export const CLIMB_FROM = 10
 
 export type Pt = {x: number; z: number}
-export type Top = {id: number; h: number; cells: Pt[]; moved: boolean}
+/** full = every square seen, when cells holds only those a child can stand on. */
+export type Top = {id: number; h: number; cells: Pt[]; moved: boolean; full?: Pt[]}
 /** facing = the way out of the wall or side the item is on; the child cannot stand behind it. */
 export type Item = {x: number; z: number; h: number; facing?: Pt}
 
@@ -64,11 +65,11 @@ export function close(a: Top, b: Top): boolean {
     z0: Math.min(...s.cells.map((c) => c.z)),
     z1: Math.max(...s.cells.map((c) => c.z)),
   })
-  const p = box(a)
-  const q = box(b)
+  const p = box(a.full ? {...a, cells: a.full} : a)
+  const q = box(b.full ? {...b, cells: b.full} : b)
   if (q.x0 - p.x1 > near || p.x0 - q.x1 > near || q.z0 - p.z1 > near || p.z0 - q.z1 > near) return false
-  for (const c of a.cells) {
-    for (const d of b.cells) {
+  for (const c of a.full || a.cells) {
+    for (const d of b.full || b.cells) {
       const gx = Math.max(0, Math.abs(c.x - d.x) - CELL)
       const gz = Math.max(0, Math.abs(c.z - d.z) - CELL)
       if (gx * gx + gz * gz <= MAX_GAP * MAX_GAP) return true
@@ -123,46 +124,236 @@ function inside(p: Pt, outline: Pt[]): boolean {
   )
 }
 
+/** Surfaces at the same height within the gap limit of each other, as one. */
+function joined(surfaces: Top[]): Top[][] {
+  let rest = surfaces.slice()
+  const groups: Top[][] = []
+  while (rest.length) {
+    const group = [rest[0]]
+    rest = rest.slice(1)
+    for (let i = 0; i < group.length; i++) {
+      const near = rest.filter((s) => Math.abs(s.h - group[i].h) <= HOLDS_HEIGHT && close(group[i], s))
+      rest = rest.filter((s) => near.indexOf(s) < 0)
+      group.push(...near)
+    }
+    groups.push(group)
+  }
+  return groups
+}
+
+function ringOf(group: Top[]): Pt[] {
+  const h = CELL / 2
+  const corners: Pt[] = []
+  for (const s of group) {
+    for (const c of s.full || s.cells) {
+      for (const [dx, dz] of [[-h, -h], [-h, h], [h, -h], [h, h]]) corners.push({x: c.x + dx, z: c.z + dz})
+    }
+  }
+  return hull(corners)
+}
+
+function raised(surfaces: Top[]): Top[] {
+  return surfaces.filter((s) => !s.moved && s.h >= CLIMB_FROM)
+}
+
 /**
  * The outline of the surface the item is on, gaps in the scan included; empty for an item on a wall.
  * Pieces at the same height within the gap limit of each other count as one surface.
  */
 export function outlineHolding(surfaces: Top[], item: Item): Pt[] {
-  let rest = surfaces.filter((s) => !s.moved && s.h >= CLIMB_FROM && Math.abs(s.h - item.h) <= HOLDS_HEIGHT)
-  while (rest.length) {
-    const group = [rest[0]]
-    rest = rest.slice(1)
-    for (let i = 0; i < group.length; i++) {
-      const near = rest.filter((s) => close(group[i], s))
-      rest = rest.filter((s) => near.indexOf(s) < 0)
-      group.push(...near)
-    }
-    const h = CELL / 2
-    const corners: Pt[] = []
-    for (const s of group) {
-      for (const c of s.cells) {
-        for (const [dx, dz] of [[-h, -h], [-h, h], [h, -h], [h, h]]) corners.push({x: c.x + dx, z: c.z + dz})
-      }
-    }
-    const outline = hull(corners)
+  for (const group of joined(raised(surfaces).filter((s) => Math.abs(s.h - item.h) <= HOLDS_HEIGHT))) {
+    const outline = ringOf(group)
     if (inside(item, outline) || group.some((s) => nearest(s, item).distance <= HOLDS_DISTANCE)) return outline
   }
   return []
 }
 
-/** Open floor a child can reach up from: nothing over it, and not under the surface holding the item. */
+// ---------------------------------------------------------------- nobody stands under or inside furniture
+
+/** How far out from a raised surface's outline a child has to be to stand lower than it (cm). */
+export const MARGIN = 10
+
+/** A raised surface seen from above. */
+export type Outline = {h: number; ring: Pt[]}
+
+/**
+ * Pieces joined at much the same height count as their lowest, gaps between them included. A piece
+ * standing higher also counts by itself, so that it is only over the floor it really covers.
+ */
+export function outlines(surfaces: Top[]): Outline[] {
+  return joined(raised(surfaces)).reduce((all: Outline[], group) => {
+    const low = Math.min(...group.map((s) => s.h))
+    const higher = group.filter((s) => s.h > low).map((s) => ({h: s.h, ring: ringOf([s])}))
+    return all.concat({h: low, ring: ringOf(group)}, higher)
+  }, [])
+}
+
+/** How far a point is from an outline; 0 inside it. */
+export function fromOutline(p: Pt, ring: Pt[]): number {
+  if (inside(p, ring)) return 0
+  return ring.reduce((best, a, i) => {
+    const b = ring[(i + 1) % ring.length]
+    const dx = b.x - a.x
+    const dz = b.z - a.z
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)))
+    return Math.min(best, Math.hypot(a.x + dx * t - p.x, a.z + dz * t - p.z))
+  }, Infinity)
+}
+
+/**
+ * True where a child at height h would be under or inside a higher surface, or within the margin.
+ * A route is planned with the margin; what is already drawn only has to stay out (margin 0).
+ */
+export function within(p: Pt, h: number, outs: Outline[], margin: number = MARGIN): boolean {
+  return outs.some((o) => o.h > h + FLOOR_BAND && fromOutline(p, o.ring) <= margin)
+}
+
+const off = (p: Pt, q: Pt) => Math.hypot(p.x - q.x, p.z - q.z)
+const between = (a: Pt, b: Pt, t: number): Pt => ({x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t})
+
+/** Points every few cm from a to b. */
+function along(a: Pt, b: Pt): Pt[] {
+  const n = Math.max(1, Math.ceil(off(a, b) / 3))
+  return Array.from({length: n + 1}, (_, i) => between(a, b, i / n))
+}
+
+/**
+ * The top of the tallest furniture a straight reach from p to the item passes over. A surface the
+ * item is under does not count: the hands go beneath it.
+ */
+function over(p: Pt, item: Item, outs: Outline[]): number {
+  const crossed = outs.filter(
+    (o) => !(o.h > item.h + FLOOR_BAND && inside(item, o.ring)) && along(p, item).some((q) => inside(q, o.ring))
+  )
+  return crossed.reduce((h, o) => Math.max(h, o.h), 0)
+}
+
+export type Pt3 = {x: number; z: number; h: number}
+
+/**
+ * The dotted reach from a standing point to the item: straight, unless that would pass through
+ * furniture, and then up past it and across.
+ */
+export function reachLine(from: Pt3, item: Item, surfaces: Top[]): Pt3[] {
+  const end = {x: item.x, z: item.z, h: item.h}
+  const outs = outlines(surfaces).filter((o) => !(o.h > item.h + FLOOR_BAND && inside(item, o.ring)))
+  const through = along(from, item).some((q) => {
+    const t = off(from, q) / (off(from, item) || 1)
+    const h = from.h + (item.h - from.h) * t
+    return outs.some((o) => h < o.h - FLOOR_BAND && inside(q, o.ring))
+  })
+  if (!through) return [from, end]
+  const clear = Math.max(from.h, item.h, over(from, item, outs) + FLOOR_BAND)
+  return [from, {x: from.x, z: from.z, h: clear}, {x: item.x, z: item.z, h: clear}, end]
+}
+
+/** The squares of a surface a child can stand on: none that are under a higher one. */
+function standing(surfaces: Top[], outs: Outline[]): Top[] {
+  return raised(surfaces)
+    .map((s) => ({...s, full: s.cells, cells: s.cells.filter((c) => !within(c, s.h, outs))}))
+    .filter((s) => s.cells.length > 0)
+}
+
+/**
+ * Where on the floor a child stands to start up onto a surface: beside it, clear of all furniture,
+ * and the nearest such place to where they come from. null when there is none.
+ */
+export function footing(s: Top, outs: Outline[], from: Pt | null = null): Pt | null {
+  // Farther out first, so that a surface still filling in does not soon reach the spot.
+  for (const radius of [25, 30, 20]) {
+    let best: Pt | null = null
+    for (const c of s.full || s.cells) {
+      for (let i = 0; i < 8; i++) {
+        const p = {x: c.x + radius * Math.cos((i * Math.PI) / 4), z: c.z + radius * Math.sin((i * Math.PI) / 4)}
+        if (best && from && off(p, from) >= off(best, from)) continue
+        if (within(p, 0, outs) || nearest(s, p).distance > MAX_GAP) continue
+        if (!from) return p
+        best = p
+      }
+    }
+    if (best) return best
+  }
+  return null
+}
+
+const WALK = 10
+
+/** A way along the floor from a to b that keeps clear of furniture: corners only. null if none. */
+export function floorPath(a: Pt, b: Pt, outs: Outline[]): Pt[] | null {
+  const clear = (p: Pt, q: Pt) => along(p, q).every((k) => !within(k, 0, outs))
+  if (clear(a, b)) return [a, b]
+  const all = [a, b].concat(...outs.map((o) => o.ring))
+  const x0 = Math.min(...all.map((p) => p.x)) - 60
+  const z0 = Math.min(...all.map((p) => p.z)) - 60
+  const w = Math.ceil((Math.max(...all.map((p) => p.x)) + 60 - x0) / WALK) + 1
+  const d = Math.ceil((Math.max(...all.map((p) => p.z)) + 60 - z0) / WALK) + 1
+  const at = (i: number): Pt => ({x: x0 + (i % w) * WALK, z: z0 + Math.floor(i / w) * WALK})
+  const index = (p: Pt) => Math.round((p.z - z0) / WALK) * w + Math.round((p.x - x0) / WALK)
+  const first = index(a)
+  const goal = index(b)
+  const cost = new Map<number, number>([[first, 0]])
+  const back = new Map<number, number>()
+  const blocked = new Map<number, boolean>()
+  const open = [{i: first, c: 0, f: off(a, b)}]
+  while (open.length) {
+    const here = open.pop()!
+    if (here.i === goal) break
+    if (here.c > cost.get(here.i)!) continue
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const x = (here.i % w) + dx
+        const z = Math.floor(here.i / w) + dz
+        if ((!dx && !dz) || x < 0 || z < 0 || x >= w || z >= d) continue
+        const i = z * w + x
+        if (!blocked.has(i)) blocked.set(i, within(at(i), 0, outs))
+        if (blocked.get(i) && i !== goal) continue
+        const c = here.c + WALK * Math.hypot(dx, dz)
+        if (cost.has(i) && cost.get(i)! <= c) continue
+        cost.set(i, c)
+        back.set(i, here.i)
+        const f = c + off(at(i), b)
+        // Kept with the most promising last.
+        let k = open.length
+        while (k > 0 && open[k - 1].f < f) k--
+        open.splice(k, 0, {i, c, f})
+      }
+    }
+  }
+  if (!back.has(goal)) return null
+  const points = [b]
+  for (let i = back.get(goal)!; i !== first; i = back.get(i)!) points.unshift(at(i))
+  points.unshift(a)
+  // Cut every corner that can be seen past.
+  const out = [points[0]]
+  for (let i = 0; i < points.length - 1; ) {
+    let j = points.length - 1
+    while (j > i + 1 && !clear(points[i], points[j])) j--
+    out.push(points[j])
+    i = j
+  }
+  return out
+}
+
+/** Open floor a child can reach up from: clear of all furniture, and not under what holds the item. */
 function standable(surfaces: Top[], item: Item): (p: Pt) => boolean {
-  // A surface between the floor and the item is in the way of anyone standing under it.
-  const under = surfaces.filter((s) => !s.moved && s.h >= CLIMB_FROM && s.h <= item.h + FLOOR_BAND)
-  const cells = under.reduce((all: Pt[], s) => all.concat(s.cells), [])
+  const outs = outlines(surfaces)
+  // Scan holes: a gap with squares all round it is not an opening.
+  const cells = raised(surfaces).reduce((all: Pt[], s) => all.concat(s.cells), [])
   // A child can't reach through a surface.
   const outline = outlineHolding(surfaces, item)
-  return (p) => !covered(p, cells) && !inside(p, outline)
+  // Behind the furniture holding an item there may be a wall, which the scan knows nothing about:
+  // there a child can only stand on floor that was seen.
+  const floor = surfaces
+    .filter((s) => !s.moved && s.h < CLIMB_FROM)
+    .reduce((all: Pt[], s) => all.concat(s.cells), [])
+  const seen = (p: Pt) => !outline.length || !floor.length || floor.some((c) => toCell(p, c) <= CELL)
+  return (p) => !within(p, 0, outs) && !covered(p, cells) && !inside(p, outline) && seen(p)
 }
 
 /** Where a child on the floor can stand to get at the item: open floor within 30 cm sideways. */
-export function floorSpot(surfaces: Top[], item: Item, from: Pt): Pt | null {
+export function floorSpot(surfaces: Top[], item: Item, from: Pt, reach: number = Infinity): Pt | null {
   const open = standable(surfaces, item)
+  const outs = outlines(surfaces)
   const facing = Math.atan2(from.z - item.z, from.x - item.x)
   for (const radius of [0, 10, STANDING_ROOM, 20, REACH_SIDE]) {
     // Try the side nearest the start first.
@@ -170,7 +361,7 @@ export function floorSpot(surfaces: Top[], item: Item, from: Pt): Pt | null {
       const turn = ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI) / 8
       const p = {x: item.x + radius * Math.cos(facing + turn), z: item.z + radius * Math.sin(facing + turn)}
       const out = item.facing ? (p.x - item.x) * item.facing.x + (p.z - item.z) * item.facing.z : STANDING_ROOM
-      if (out >= STANDING_ROOM && open(p)) return p
+      if (out >= STANDING_ROOM && open(p) && over(p, item, outs) <= reach) return p
     }
   }
   return null
@@ -183,7 +374,9 @@ export function floorSpot(surfaces: Top[], item: Item, from: Pt): Pt | null {
  */
 export function walkEnd(surfaces: Top[], item: Item, start: Pt, obstacles: Pt[] = [], from: Pt = start): Pt | null {
   const open = standable(surfaces, item)
-  const off = (p: Pt, q: Pt) => Math.hypot(p.x - q.x, p.z - q.z)
+  const outs = outlines(surfaces)
+  // Better not to have to reach over something taller than the item.
+  const past = (p: Pt) => (over(p, item, outs) > item.h + FLOOR_BAND ? 1 : 0)
   const seen = surfaces
     .filter((s) => !s.moved && s.h < CLIMB_FROM)
     .reduce((all: Pt[], s) => all.concat(s.cells), [])
@@ -191,41 +384,40 @@ export function walkEnd(surfaces: Top[], item: Item, start: Pt, obstacles: Pt[] 
       const out = item.facing ? (p.x - item.x) * item.facing.x + (p.z - item.z) * item.facing.z : STANDING_ROOM
       return off(p, item) <= REACH_SIDE && out >= STANDING_ROOM && open(p)
     })
-    .sort((a, b) => off(a, item) - off(b, item) || off(a, start) - off(b, start))
+    .sort((a, b) => past(a) - past(b) || off(a, item) - off(b, item) || off(a, start) - off(b, start))
   // 1.5 squares: the square itself and the eight round it.
   const clear = seen.filter((p) => !obstacles.some((o) => off(o, p) < CELL * 1.5))
   return clear[0] || seen[0] || floorSpot(surfaces, item, from)
 }
 
-function reachesFrom(s: Top, item: Item, age: Age): boolean {
-  return item.h <= s.h + RULES[age].reach && nearest(s, item).distance <= REACH_SIDE
+function reachesFrom(s: Top, item: Item, age: Age, outs: Outline[]): boolean {
+  const high = s.h + RULES[age].reach
+  if (item.h > high) return false
+  return s.cells.some((c) => toCell(item, c) <= REACH_SIDE && over(c, item, outs) <= high)
 }
 
-function climbable(surfaces: Top[]): Top[] {
-  return surfaces.filter((s) => !s.moved && s.h >= CLIMB_FROM)
-}
-
-/** from = null is the floor, which touches every surface. */
-function canClimb(from: Top | null, to: Top, age: Age): boolean {
+/** from = null is the floor: then there has to be somewhere clear beside the surface to start from. */
+function canClimb(from: Top | null, to: Top, age: Age, outs: Outline[]): boolean {
   if (to.h - (from ? from.h : 0) > RULES[age].maxStep) return false
-  return from === null || close(from, to)
+  return from === null ? footing(to, outs) !== null : close(from, to)
 }
 
-function stillWorks(ids: number[], surfaces: Top[], item: Item, age: Age): boolean {
+function stillWorks(ids: number[], surfaces: Top[], item: Item, age: Age, outs: Outline[]): boolean {
   let prev: Top | null = null
   for (const id of ids) {
     const s = surfaces.find((c) => c.id === id)
-    if (!s || !canClimb(prev, s, age)) return false
+    if (!s || !canClimb(prev, s, age, outs)) return false
     prev = s
   }
-  return prev !== null && reachesFrom(prev, item, age)
+  return prev !== null && reachesFrom(prev, item, age, outs)
 }
 
 /** Fewest hops wins, then shortest. The current route is kept while it still works. */
 export function findRoute(surfaces: Top[], item: Item, age: Age, start: Pt, currentIds: number[] = []): Route {
-  if (item.h <= RULES[age].reach && floorSpot(surfaces, item, start)) return {kind: "floor", ids: []}
-  const tops = climbable(surfaces)
-  if (currentIds.length && stillWorks(currentIds, tops, item, age)) return {kind: "climb", ids: currentIds.slice()}
+  if (item.h <= RULES[age].reach && floorSpot(surfaces, item, start, RULES[age].reach)) return {kind: "floor", ids: []}
+  const outs = outlines(surfaces)
+  const tops = standing(surfaces, outs)
+  if (currentIds.length && stillWorks(currentIds, tops, item, age, outs)) return {kind: "climb", ids: currentIds.slice()}
 
   type Path = {ids: number[]; last: Top | null; at: Pt; length: number}
   let frontier: Path[] = [{ids: [], last: null, at: start, length: 0}]
@@ -235,7 +427,7 @@ export function findRoute(surfaces: Top[], item: Item, age: Age, start: Pt, curr
     const next = new Map<number, Path>()
     for (const path of frontier) {
       for (const s of tops) {
-        if (done.has(s.id) || !canClimb(path.last, s, age)) continue
+        if (done.has(s.id) || !canClimb(path.last, s, age, outs)) continue
         const at = nearest(s, path.at).cell
         const length = path.length + Math.hypot(at.x - path.at.x, at.z - path.at.z)
         const best = next.get(s.id)
@@ -248,7 +440,7 @@ export function findRoute(surfaces: Top[], item: Item, age: Age, start: Pt, curr
       frontier.push(p)
     })
     const total = (p: Path) => p.length + Math.hypot(item.x - p.at.x, item.z - p.at.z)
-    const goals = frontier.filter((p) => reachesFrom(p.last!, item, age)).sort((a, b) => total(a) - total(b))
+    const goals = frontier.filter((p) => reachesFrom(p.last!, item, age, outs)).sort((a, b) => total(a) - total(b))
     if (goals.length) return {kind: "climb", ids: goals[0].ids}
   }
   return {kind: "none", ids: []}
@@ -288,8 +480,16 @@ export function inward(s: Top, p: Pt): Pt {
   return {x: p.x + (x - p.x) * t, z: p.z + (z - p.z) * t}
 }
 
+/** A print's left or right foot sits this far off the line walked (cm); Draw.pointFor uses the same. */
+export const FOOT_OFFSET = 4.5
+
+/** Where a print is drawn. */
+export function drawnAt(s: Step): Pt {
+  return {x: s.x - s.headingZ * s.side * FOOT_OFFSET, z: s.z + s.headingX * s.side * FOOT_OFFSET}
+}
+
 /** Adds the footprints from a to b. With no length, they face `towards`. */
-function leg(steps: Step[], a: Pt, b: Pt, h: number, on: number, surface: Top | null, towards: Pt): void {
+function leg(steps: Step[], a: Pt, b: Pt, h: number, on: number, surface: Top | null, towards: Pt, outs: Outline[]): void {
   const dx = b.x - a.x
   const dz = b.z - a.z
   const len = Math.hypot(dx, dz)
@@ -299,14 +499,48 @@ function leg(steps: Step[], a: Pt, b: Pt, h: number, on: number, surface: Top | 
   const count = Math.max(2, Math.round(len / STRIDE) + 1)
   for (let i = 0; i < count; i++) {
     const t = i / (count - 1)
-    let p = {x: a.x + dx * t, z: a.z + dz * t}
+    let p = between(a, b, t)
     // Keep every print on a square that was really seen.
     if (surface) {
       const n = nearest(surface, p)
       if (n.distance > 0) p = n.cell
-      p = inward(surface, p)
+      const moved = inward(surface, p)
+      if (!within(moved, h, outs)) p = moved
     }
-    steps.push({x: p.x, z: p.z, h, headingX, headingZ, side: steps.length % 2 === 0 ? -1 : 1, on})
+    push(steps, {x: p.x, z: p.z, h, headingX, headingZ, side: steps.length % 2 === 0 ? -1 : 1, on}, outs)
+  }
+}
+
+/**
+ * A foot that would land under or inside furniture goes on the line walked instead, or not at all
+ * (null). Also for prints already planned or drawn, as the scan grows.
+ */
+export function cleared(step: Step, outs: Outline[], margin: number = MARGIN): Step | null {
+  if (!within(drawnAt(step), step.h, outs, margin)) return step
+  const centred = {...step, side: 0}
+  return within(drawnAt(centred), step.h, outs, margin) ? null : centred
+}
+
+function push(steps: Step[], step: Step, outs: Outline[]): void {
+  const kept = cleared(step, outs)
+  if (kept) steps.push(kept)
+}
+
+/** The footprints of a walk round furniture from a to b; only those at b when there is no way. */
+function walkTo(steps: Step[], a: Pt, b: Pt, towards: Pt, outs: Outline[]): void {
+  const path = floorPath(a, b, outs) || [b, b]
+  if (path.length === 2) return leg(steps, path[0], path[1], 0, 0, null, towards, outs)
+  const lengths = path.slice(1).map((p, i) => off(path[i], p))
+  const total = lengths.reduce((n, l) => n + l, 0)
+  const count = Math.max(2, Math.round(total / STRIDE) + 1)
+  for (let i = 0; i < count; i++) {
+    let left = (total * i) / (count - 1)
+    let k = 0
+    while (k < lengths.length - 1 && left > lengths[k]) left -= lengths[k++]
+    const p = between(path[k], path[k + 1], lengths[k] ? Math.min(1, left / lengths[k]) : 0)
+    const headingX = (path[k + 1].x - path[k].x) / (lengths[k] || 1)
+    const headingZ = (path[k + 1].z - path[k].z) / (lengths[k] || 1)
+    push(steps, {x: p.x, z: p.z, h: 0, headingX, headingZ, side: steps.length % 2 === 0 ? -1 : 1, on: 0}, outs)
   }
 }
 
@@ -320,29 +554,30 @@ export function planSteps(
   from: Pt = start
 ): Step[] {
   const steps: Step[] = []
-  const addLeg = (a: Pt, b: Pt, h: number, on: number, surface: Top | null) => leg(steps, a, b, h, on, surface, item)
+  const outs = outlines(surfaces)
 
   if (route.kind === "floor") {
     const spot = walkEnd(surfaces, item, start, obstacles, from)
-    if (spot) addLeg(start, spot, 0, 0, null)
+    if (spot) walkTo(steps, start, spot, item, outs)
     return steps
   }
   if (route.kind !== "climb") return steps
 
-  const path = route.ids.map((id) => surfaces.find((s) => s.id === id)!)
-  // Floor: up to just short of the first surface.
-  const edge = nearest(path[0], start).cell
-  const toEdge = Math.hypot(edge.x - start.x, edge.z - start.z)
-  const short = toEdge > 0.01 ? Math.max(0, toEdge - 12) / toEdge : 0
-  addLeg(start, {x: start.x + (edge.x - start.x) * short, z: start.z + (edge.z - start.z) * short}, 0, 0, null)
+  const tops = standing(surfaces, outs)
+  const path = route.ids.map((id) => tops.find((s) => s.id === id)!)
+  if (path.some((s) => !s)) return steps
+  // Floor: up to a clear place beside the first surface.
+  const beside = footing(path[0], outs, start)
+  if (!beside) return steps
+  walkTo(steps, start, beside, item, outs)
 
-  let prev: Pt = start
+  let prev: Pt = beside
   for (let i = 0; i < path.length; i++) {
     const s = path[i]
     const entry = nearest(s, prev).cell
     const goal = i + 1 < path.length ? nearest(path[i + 1], entry).cell : item
     const exit = nearest(s, goal).cell
-    addLeg(entry, exit, s.h, s.id, s)
+    leg(steps, entry, exit, s.h, s.id, s, item, outs)
     prev = exit
   }
   return steps
@@ -355,10 +590,14 @@ export type Reached = {id: number; level: number; from: number}
 
 /**
  * Every surface that can be climbed to from the floor, level by level. A surface keeps the way up
- * it already had (`current`) while that still works; otherwise the shortest way wins.
+ * it already had (`current`) while that still works; otherwise the shortest way wins. A climb
+ * already on the map stays when the scan grows over its start: it is not planned again.
  */
 export function climbMap(surfaces: Top[], age: Age, start: Pt, current: Reached[] = []): Reached[] {
-  const tops = climbable(surfaces)
+  const outs = outlines(surfaces)
+  const open = standing(surfaces, outs)
+  const drawn = raised(surfaces).filter((s) => current.some((r) => r.id === s.id) && !open.some((t) => t.id === s.id))
+  const tops = open.concat(drawn.map((s) => ({...s, full: s.cells})))
   type Path = {top: Top | null; at: Pt; length: number}
   let frontier: Path[] = [{top: null, at: start, length: 0}]
   const done = new Set<number>()
@@ -371,11 +610,12 @@ export function climbMap(surfaces: Top[], age: Age, start: Pt, current: Reached[
       let best: Path | null = null
       let from = 0
       for (const path of frontier) {
-        if (!canClimb(path.top, s, age)) continue
-        const at = nearest(s, path.at).cell
-        const length = path.length + Math.hypot(at.x - path.at.x, at.z - path.at.z)
         const id = path.top ? path.top.id : 0
         const kept = had !== undefined && had.from === id
+        const keptFloor = kept && !path.top && s.h <= RULES[age].maxStep
+        if (!keptFloor && !canClimb(path.top, s, age, outs)) continue
+        const at = nearest(s, path.at).cell
+        const length = path.length + Math.hypot(at.x - path.at.x, at.z - path.at.z)
         if (kept || !best || length < best.length) {
           best = {top: s, at, length}
           from = id
@@ -399,37 +639,48 @@ export function middleOf(s: Top): Pt {
   return nearest(s, {x, z}).cell
 }
 
-/** How much floor is walked before a first climb, how far short of the edge, and on each surface. */
-const APPROACH = 55
-const SHORT = 12
+/** How much floor is walked before a first climb, and on each surface. */
+const APPROACH = 43
 const ONTO = 16
 
 /**
  * The footprints of one climb: a few on the level it starts from, up to the edge, then a couple on
  * the surface climbed onto. from = null is the floor, walked from the side the user is on.
  */
-export function climbSteps(to: Top, from: Top | null, start: Pt): Step[] {
-  const behind = from ? middleOf(from) : start
-  const edge = nearest(to, behind).cell
-  const exit = from ? nearest(from, edge).cell : edge
-  let dx = exit.x - behind.x
-  let dz = exit.z - behind.z
-  // The two surfaces can touch at the middle: then walk towards the new one's middle.
-  if (Math.hypot(dx, dz) < 1) {
-    dx = middleOf(to).x - behind.x
-    dz = middleOf(to).z - behind.z
-  }
-  const length = Math.hypot(dx, dz) || 1
-  const ux = dx / length
-  const uz = dz / length
-  const back = (d: number): Pt => ({x: exit.x - ux * d, z: exit.z - uz * d})
+export function climbSteps(to: Top, from: Top | null, start: Pt, surfaces: Top[] = from ? [from, to] : [to]): Step[] {
+  const outs = outlines(surfaces)
+  const stand = (s: Top) => standing([s], outs)[0] || s
+  const up = stand(to)
   const steps: Step[] = []
-  const middle = middleOf(to)
-  if (from) leg(steps, back(Math.min(ONTO, length)), exit, from.h, from.id, from, edge)
-  else leg(steps, back(APPROACH), back(SHORT), 0, 0, null, edge)
-  const reach = Math.hypot(middle.x - edge.x, middle.z - edge.z) || 1
-  const t = Math.min(ONTO, reach) / reach
-  leg(steps, edge, {x: edge.x + (middle.x - edge.x) * t, z: edge.z + (middle.z - edge.z) * t}, to.h, to.id, to, middle)
+  const middle = middleOf(up)
+  let edge: Pt
+  if (from) {
+    const low = stand(from)
+    const behind = middleOf(low)
+    edge = nearest(up, behind).cell
+    const exit = nearest(low, edge).cell
+    let dx = exit.x - behind.x
+    let dz = exit.z - behind.z
+    // The two surfaces can touch at the middle: then walk towards the new one's middle.
+    if (Math.hypot(dx, dz) < 1) {
+      dx = middle.x - behind.x
+      dz = middle.z - behind.z
+    }
+    const length = Math.hypot(dx, dz) || 1
+    const d = Math.min(ONTO, length)
+    leg(steps, {x: exit.x - (dx / length) * d, z: exit.z - (dz / length) * d}, exit, from.h, from.id, low, edge, outs)
+  } else {
+    const beside = footing(up, outs, start)
+    if (!beside) return []
+    edge = nearest(up, beside).cell
+    const length = off(beside, edge) || 1
+    const back = (d: number): Pt => between(beside, edge, -d / length)
+    let d = APPROACH
+    while (d > 0 && along(back(d), beside).some((p) => within(p, 0, outs))) d -= 5
+    leg(steps, back(Math.max(0, d)), beside, 0, 0, null, edge, outs)
+  }
+  const reach = off(edge, middle) || 1
+  leg(steps, edge, between(edge, middle, Math.min(ONTO, reach) / reach), to.h, to.id, up, middle, outs)
   return steps
 }
 
@@ -442,13 +693,23 @@ export type TreeStep = Step & {walked: number}
  * The floor paths to every first climb, as one tree from one spot: each branch leaves the paths
  * already drawn at their nearest footprint, so no stretch is drawn twice. Each end gets a footprint.
  */
-export function floorTree(root: Pt, ends: Pt[]): TreeStep[] {
-  const off = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z)
+export function floorTree(root: Pt, ends: Pt[], surfaces: Top[] = []): TreeStep[] {
+  const outs = outlines(surfaces)
   const placed: TreeStep[] = []
   const left = ends.slice()
-  let joins: {x: number; z: number; walked: number}[] = [{x: root.x, z: root.z, walked: 0}]
+  // A start that falls under or inside furniture moves to the nearest clear floor.
+  let base = root
+  for (let r = 10; within(base, 0, outs) && r <= 200; r += 10) {
+    for (let i = 0; i < 16 && within(base, 0, outs); i++) {
+      const p = {x: root.x + r * Math.cos((i * Math.PI) / 8), z: root.z + r * Math.sin((i * Math.PI) / 8)}
+      if (!within(p, 0, outs)) base = p
+    }
+  }
+  let joins: {x: number; z: number; walked: number}[] = [{x: base.x, z: base.z, walked: 0}]
   const put = (x: number, z: number, hx: number, hz: number, walked: number) => {
     const step = {x, z, h: 0, headingX: hx, headingZ: hz, side: placed.length % 2 === 0 ? -1 : 1, on: 0, walked}
+    if (within(drawnAt(step), 0, outs)) step.side = 0
+    if (within(drawnAt(step), 0, outs)) return
     placed.push(step)
     joins.push(step)
   }
@@ -468,18 +729,26 @@ export function floorTree(root: Pt, ends: Pt[]): TreeStep[] {
     const to = left.splice(end, 1)[0]
     // Two climbs that start at the same spot share its footprint.
     if (length < (placed.length ? 3 : 0.01)) continue
-    const hx = (to.x - from.x) / length
-    const hz = (to.z - from.z) / length
-    // The first branch starts with a footprint on the root itself.
-    if (!placed.length) put(from.x, from.z, hx, hz, 0)
-    const count = Math.max(1, Math.round(length / STRIDE))
-    for (let i = 1; i <= count; i++) {
-      const d = (length * i) / count
-      const x = from.x + hx * d
-      const z = from.z + hz * d
-      // Where a branch has only just left another, there is no room for a second footprint.
-      if (i < count && placed.some((p) => off(p, {x, z}) < TREE_APART)) continue
-      put(x, z, hx, hz, from.walked + d)
+    let walked = from.walked
+    let at: Pt = from
+    for (const corner of (floorPath(from, to, outs) || [to, to]).slice(1)) {
+      const run = off(at, corner)
+      if (run < 0.01) continue
+      const hx = (corner.x - at.x) / run
+      const hz = (corner.z - at.z) / run
+      // The first branch starts with a footprint on the root itself.
+      if (!placed.length) put(at.x, at.z, hx, hz, 0)
+      const count = Math.max(1, Math.round(run / STRIDE))
+      for (let i = 1; i <= count; i++) {
+        const d = (run * i) / count
+        const x = at.x + hx * d
+        const z = at.z + hz * d
+        // Where a branch has only just left another, there is no room for a second footprint.
+        if ((i < count || corner !== to) && placed.some((p) => off(p, {x, z}) < TREE_APART)) continue
+        put(x, z, hx, hz, walked + d)
+      }
+      walked += run
+      at = corner
     }
   }
   return placed

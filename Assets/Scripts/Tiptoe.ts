@@ -6,7 +6,7 @@ import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interact
 import {InteractorInputType, InteractorTriggerType} from "InteractionKit.lspkg/Core/Interactor/Interactor"
 import {Bounds, Panel, makeButton, paint} from "./Panel"
 import {Badges, RADIUS as BADGE_RADIUS, Step as Badge} from "./Badges"
-import {Age, Item, Route, Step, Top, CLIMB_FROM, climbMap, findRoute, stepRises, nothingLine, nearest, planSteps, smoothOutline, walkEnd} from "./RouteLogic"
+import {Age, Item, Route, Step, Top, CLIMB_FROM, climbMap, findRoute, stepRises, nothingLine, nearest, planSteps, smoothOutline, walkEnd, outlines, reachLine, within, cleared} from "./RouteLogic"
 import {Climb, TEAL, PALE, arcPath, buildClimb, moveDots, pointFor, yawFor, tint, growArc, ARC_DRAW} from "./Draw"
 import {MapView, Node, LABEL_HALF_WIDTH, LABEL_HALF_HEIGHT} from "./MapView"
 import {CELL, Found, Grid, SAME_HEIGHT, floorOf, keepRecent} from "./Surfaces"
@@ -455,6 +455,7 @@ export class Tiptoe extends BaseScriptComponent {
     if (this.state === "looking" && this.floorY !== null && getTime() - this.floorChangedAt >= 1) this.openMap()
     // Every height is measured from the floor, so a new floor means starting the answer again.
     if (floorMoved && this.state === "hidden") this.ask(START_AFTER_CHANGE)
+    else this.keepPrintsClear()
   }
 
   private tops(found: Found[] = this.found): Top[] {
@@ -884,11 +885,12 @@ export class Tiptoe extends BaseScriptComponent {
     }
     let best: {x: number; z: number} | null = null
     let bestScore = Infinity
+    const outs = outlines(tops)
     for (const s of tops) {
       if (s.h >= CLIMB_FROM) continue
       for (const c of s.cells) {
         const covered = low.some((t) => t.h < 80 && t.cells.some((k) => k.x === c.x && k.z === c.z))
-        if (covered || !this.inView(new vec3(c.x, floorY + 1, c.z), 0.08)) continue
+        if (covered || within(c, 0, outs) || !this.inView(new vec3(c.x, floorY + 1, c.z), 0.08)) continue
         const to = end || this.itemSpot!
         const goal = first ? nearest(first, c).distance : Math.hypot(c.x - to.x, c.z - to.z)
         // Closest to the user, but with about 1.5 m to walk where the view allows it.
@@ -931,6 +933,60 @@ export class Tiptoe extends BaseScriptComponent {
     this.land(this.steps[this.nextStep++])
     this.nextAt = now + PRINT_INTERVAL
     return null
+  }
+
+  /**
+   * The walk is planned once, and the scan goes on filling in: a print now inside furniture moves to
+   * the line walked, or goes, drawn or not. One that a climb starts from stays.
+   */
+  private keepPrintsClear(): void {
+    if (this.state !== "hidden" || !this.steps.length) return
+    const outs = outlines(this.tops())
+    const steps: Step[] = []
+    const prints: typeof this.prints = []
+    let changed = false
+    this.steps.forEach((step, i) => {
+      const next = this.steps[i + 1]
+      const startsClimb = next !== undefined && next.on !== 0 && next.on !== step.on
+      const kept = cleared(step, outs, 0) || (startsClimb ? step : null)
+      const print = i < this.nextStep ? this.prints[i] : null
+      if (kept !== step) changed = true
+      if (!kept) {
+        if (print) print.obj.destroy()
+        return
+      }
+      steps.push(kept)
+      if (!print) return
+      if (kept !== step) {
+        print.step = kept
+        print.obj.getTransform().setWorldPosition(pointFor(kept, this.floorY!))
+      }
+      prints.push(print)
+    })
+    if (!changed) return
+    this.steps = steps
+    this.prints = prints
+    this.nextStep = prints.length
+    this.redrawFromPrints()
+  }
+
+  /** The climb arcs and the reach line start at prints, so they follow them; nothing animates again. */
+  private redrawFromPrints(): void {
+    const born = new Map<number, number>(this.climbs.map((c, i) => [i, c.born]))
+    this.climbs.forEach((c) => c.obj.destroy())
+    this.climbs = []
+    this.prints.forEach((p, i) => {
+      const before = this.prints[i - 1]
+      if (!before || !p.step.on || before.step.on === p.step.on) return
+      const n = this.climbs.length
+      this.addClimb(before.step, p.step)
+      if (born.has(n)) this.climbs[n].born = born.get(n)!
+    })
+    this.updateClimbs(getTime())
+    if (!this.reach) return
+    this.reach.obj.destroy()
+    this.reach = null
+    this.addReach()
   }
 
   private land(step: Step): void {
@@ -978,9 +1034,19 @@ export class Tiptoe extends BaseScriptComponent {
     material.mainPass.depthTest = false
     const mesh = Shapes.polyMesh([Shapes.ellipse(0, 0, REACH_DOT_RADIUS, REACH_DOT_RADIUS, false)])
     const eye = this.eye()
-    const count = Math.max(2, Math.ceil(from.distance(to) / REACH_DOT_GAP))
-    for (let i = 0; i <= count; i++) {
-      const at = vec3.lerp(from, to, i / count)
+    // Straight to the item, unless that would pass through furniture: then up past it and across.
+    const floorY = this.floorY!
+    const line = reachLine({x: from.x, z: from.z, h: from.y - floorY}, this.itemAboveFloor(), this.tops()).map(
+      (p) => new vec3(p.x, floorY + p.h, p.z)
+    )
+    const spots: vec3[] = [from]
+    for (let k = 1; k < line.length; k++) {
+      const a = line[k - 1]
+      const b = k === line.length - 1 ? to : line[k]
+      const count = Math.max(1, Math.ceil(a.distance(b) / REACH_DOT_GAP))
+      for (let i = 1; i <= count; i++) spots.push(vec3.lerp(a, b, i / count))
+    }
+    for (const at of spots) {
       const dot = Shapes.child(obj, "ReachDot")
       Shapes.addVisual(dot, mesh, material, 33)
       dot.getTransform().setWorldPosition(at)

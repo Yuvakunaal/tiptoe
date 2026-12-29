@@ -171,3 +171,83 @@ Each room at 12, 18, 24 and 36 months, panel open and gear only, compared with t
 - Neither room has a level 3 climb, or a surface that only one age can reach.
 
 Spots and camera poses: test-spots.md.
+
+## Footprints keep out of furniture (2026-12-28 to 29)
+
+Rule in design-brief.md. The 10 cm margin applies when a route is planned; if the scan grows
+afterwards, nothing drawn may be inside a surface outline. Unit tests: **47 of 47** pass.
+
+### Changed answers (spot as x, height, z in cm)
+
+| Room | Spot | Months | Before | After |
+|---|---|---|---|---|
+| Colorful Home | table (-67, 73, -359), also the arrow spot | 18, 24, 36 | 1 step, 43 cm chair | 2 steps, 37 cm chair then 72 cm table |
+| Colorful Home | table (-55, 73, -350) | 18, 24, 36 | 1 step, 43 cm chair | 2 steps, 37 cm chair then 72 cm table |
+| Colorful Home | low surface (0, 37, -285) | 12 | from the floor | no route |
+| Colorful Home | low surface (0, 37, -285) | 18, 24, 36 | from the floor | climb, 1 step |
+| Sunlit Room | sideboard (0, 37, -481) and (60, 37, -484) | 12 | from the floor | no route |
+| Sunlit Room | sideboard, the same two spots | 18, 24, 36 | from the floor | climb onto the sideboard |
+
+Sunlit wall spot (20, 140, -500): unchanged (no route at 24, climb at 36). The map reaches the same
+surfaces as before in both rooms at every age. These were computed from one saved scan of each room;
+a live scan can differ.
+
+### m1_map: still fails more often than the old code
+
+| Code | Colorful Home | Sunlit Room |
+|---|---|---|
+| Old (3c17ec5, separate copy) | 5 of 5 | 4 of 5 |
+| Final | **1 of 5** | 4 of 5 |
+
+No "taken away" failure in the 10 final runs (that was the condition for going back). The failures:
+
+- Colorful Home, 3 runs: a surface drawn late (68 cm after 2.80 s; 43 cm after 3.97 s and 2.36 s).
+  The limit is 2 s. Not seen in the old code's runs.
+- Colorful Home, 1 run: "a branch of the floor tree ends at the climb" failed. Cause not found. It may
+  be a climb that was kept although the scan grew over its start.
+- Sunlit Room, 1 run: "#18 came back; #19 came back".
+
+### m10_standing
+
+3 of 3 in each room on the final code. Before the fix it failed 6 of 9 runs in Colorful Home. Two
+causes, both reproduced: Check mode planned the walk once and did not look again as the scan filled
+in, and the map reused a floor print without regard to which foot it was. The test was changed with
+the rule: it now fails on a print inside an outline, not on one within 10 cm. **It does not check
+where arcs start**, and a kept climb can start inside an outline.
+
+### All other scenarios, final code
+
+c0, m2, m3, m4, c2 (both), c3, c4 (both), c5, m5, m7, m8, m9, survey, video_18, video_24,
+video_spot, shot_* and map_shot_* passed in both rooms. Three needed a second run:
+
+- **m2_levels, Sunlit Room:** timed out on "every level drawn and settled". Passed on the next run.
+- **m5_check, Colorful Home:** after Check and back, the map had one surface fewer (#21). Passed on
+  the next run. Not seen in 5 runs of the old code.
+- **c5_hide_again, Sunlit Room:** Lens Studio quit (below). Passed on the next run.
+
+`m9_pointer`, unmodified: 5 of 5 on all 13 controls in both rooms.
+
+`video_spot` was changed (approved): the camera now tilts down to the next footprint during the
+walk. Every assertion is as it was.
+
+### m5_check's dropped pinch
+
+Earlier it failed twice in Colorful Home and once in Sunlit Room on "hidden again". It did not recur
+in 10 runs (5 old code, 5 new). A real click goes through the same code, which ignores a pinch that
+starts on a control or finds no surface, so it cannot be ruled out. Which happened is not known.
+
+### Hangs and exits: cause not proven
+
+| Time | Room | Scenario | What happened | Next run |
+|---|---|---|---|---|
+| 19:49:54 | Colorful Home | m9_pointer | never started | pass |
+| 20:00:52 | Colorful Home | scan dump (temporary) | never started | pass |
+| 20:13:37 | Sunlit Room | m10_standing | never started | pass |
+| 20:23:49 | Colorful Home | m1_map | never started | pass |
+| 01:11:31 | Colorful Home | m9_pointer | log stopped partway | pass |
+| 01:25:05 | Colorful Home | m9_pointer | never started | pass |
+| 01:53:55 | Sunlit Room | m2_levels | Lens Studio quit, no crash report; relaunched | pass |
+| about 17:57 | Sunlit Room | m1_map (old code copy) | never started | pass |
+| about 19:27 | Sunlit Room | c5_hide_again | Lens Studio quit, no crash report; relaunched | pass |
+
+The Mac's display was off from 20:21 to 01:09 on the first night.
