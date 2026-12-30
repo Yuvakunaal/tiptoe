@@ -43,32 +43,39 @@ const BESIDE = PAD + MINUS + 0.2
 /** Smaller lines this short in all are set as one. */
 const ONE_LINE = 30
 const SMALL_SIZE = 56
+/** The line at the foot of the panel: what the answers are not. */
+const FOOT_SIZE = 44
+const FOOT_LINE = 1.5
+export const FOOTNOTE = "Estimate only, not a safety check"
+export const removedNote = (n: number) => `Simulation: ${n} surface${n === 1 ? "" : "s"} removed`
 const RADIUS = 2.2
 const SHRINK_SECONDS = 0.25
 
 const LIGHT = new vec4(1, 1, 1, 1)
 /** Text on the chosen age's pill, which is nearly white. */
 const INK = new vec4(0, 0.16, 0.14, 1)
-/** The one accent: a teal deep enough to carry light text. */
-export const ACCENT = new vec4(0.03, 0.52, 0.48, 1)
-const ACCENT_HOVER = new vec4(0.06, 0.64, 0.59, 1)
-const ACCENT_PRESSED = new vec4(0.02, 0.4, 0.37, 1)
+// An additive display cannot block the room, only add light to it, and every bit added under light text
+// takes contrast from it in a bright room. So fills are kept dim, and bright borders give the shapes.
+/** The one accent: a deep teal, edged in a bright one. */
+export const ACCENT = new vec4(0.01, 0.24, 0.22, 1)
+const ACCENT_HOVER = new vec4(0.03, 0.4, 0.37, 1)
+const ACCENT_PRESSED = new vec4(0.01, 0.17, 0.16, 1)
 /** The chosen age: far the brightest thing on the panel, so it stands out from the other pills. */
 const CHOSEN = new vec4(0.72, 1, 0.94, 1)
 const CHOSEN_HOVER = new vec4(0.85, 1, 0.97, 1)
 const CHOSEN_PRESSED = new vec4(0.55, 0.85, 0.79, 1)
-// An additive display cannot block the room, only add light to it, and every bit added takes contrast
-// from the light text in a bright room. So the backing is kept deep.
-const BACKING = new vec4(0.11, 0.16, 0.21, 1)
+const BACKING = new vec4(0.03, 0.05, 0.07, 1)
 const EDGE = new vec4(0.28, 0.72, 0.66, 1)
 const MINT = new vec4(0.6, 0.96, 0.86, 1)
 /** The height of an item that is out of reach from the floor. */
 const AMBER = new vec4(1, 0.83, 0.42, 1)
-const MUTED = new vec4(0.78, 0.86, 0.9, 1)
-const CARD = new vec4(0.19, 0.27, 0.34, 1)
-const RAISED = new vec4(0.27, 0.34, 0.42, 1)
-const RAISED_HOVER = new vec4(0.4, 0.49, 0.59, 1)
-const RAISED_PRESSED = new vec4(0.2, 0.26, 0.33, 1)
+const MUTED = new vec4(0.88, 0.94, 0.97, 1)
+const CARD = new vec4(0.08, 0.12, 0.16, 1)
+const RAISED = new vec4(0.07, 0.1, 0.13, 1)
+const RAISED_HOVER = new vec4(0.2, 0.27, 0.34, 1)
+const RAISED_PRESSED = new vec4(0.05, 0.07, 0.09, 1)
+/** Round a control that is not the chosen one, so it reads as a button without a bright fill. */
+const RIM = new vec4(0.5, 0.62, 0.7, 1)
 
 const contentOf = new Map<Button, ReturnType<typeof addContentToElement>>()
 
@@ -98,7 +105,10 @@ export function paint(button: Button, selected: boolean, colors: vec4[] = [ACCEN
   visual.baseDefaultColor = selected ? colors[0] : RAISED
   visual.baseHoveredColor = selected ? colors[1] : RAISED_HOVER
   visual.baseTriggeredColor = selected ? colors[2] : RAISED_PRESSED
-  visual.defaultHasBorder = false
+  visual.defaultHasBorder = true
+  visual.defaultBorderType = "Color"
+  visual.borderDefaultColor = selected ? EDGE : RIM
+  visual.defaultBorderSize = 0.2
   visual.hoveredHasBorder = true
   visual.hoveredBorderType = "Color"
   visual.borderHoveredColor = LIGHT
@@ -130,11 +140,11 @@ export type PanelHandlers = {
 /** The answer in as few words as it takes, for under the gear. */
 export function shortAnswer(text: string): string {
   const lines = text.split("\n")
-  if (text.indexOf("Nothing to climb") === 0) return "Nothing to climb"
+  if (text.indexOf("No climb found") === 0) return "No climb found"
   // The map's count, without the header above it, has to say what it counts.
   const count = /^(\d+) surfaces?$/.exec(lines[0])
-  if (count && lines[1] === "Reachable by climbing") return "Can climb onto " + count[1]
-  if (text.indexOf("No route") === 0 || lines[1] === "Reachable by climbing") return lines[0]
+  if (count && lines[1] === "Estimated reachable by climbing") return "Est. climbable: " + count[1]
+  if (text.indexOf("No route") === 0 || lines[1] === "Estimated reachable by climbing") return lines[0]
   return lines.join(" ")
 }
 
@@ -154,6 +164,8 @@ export class Panel {
   private cards: {obj: SceneObject; back: RoundedRectangle; name: Text; value: Text}[] = []
   private caption: Text
   private detail = ""
+  private foot: Text
+  private removed = 0
   private pills = new Map<Age, {obj: SceneObject; button: Button; content: ReturnType<typeof addContentToElement>}>()
   private action: SceneObject
   private hasControls = false
@@ -187,7 +199,7 @@ export class Panel {
     this.title = Shapes.label(this.full, "Status", "", TITLE_SIZE, vec3.zero())
     this.sub = Shapes.label(this.full, "StatusMore", "", SUB_SIZE, vec3.zero())
     for (let i = 0; i < 2; i++) this.cards.push(this.buildCard(i))
-    this.caption = Shapes.label(this.full, "AgeCaption", "Age in months", CAPTION_SIZE, vec3.zero())
+    this.caption = Shapes.label(this.full, "AgeCaption", "Age in months (illustrative)", CAPTION_SIZE, vec3.zero())
     this.answer = Shapes.label(this.mini, "Answer", "", SMALL_SIZE, vec3.zero())
     for (const text of [this.title, this.sub, this.answer]) {
       text.textFill.color = LIGHT
@@ -196,6 +208,9 @@ export class Panel {
     this.sub.textFill.color = MUTED
     this.caption.textFill.color = MUTED
     this.caption.renderOrder = 50
+    this.foot = Shapes.label(this.full, "Footnote", FOOTNOTE, FOOT_SIZE, vec3.zero())
+    this.foot.textFill.color = MUTED
+    this.foot.renderOrder = 50
 
     AGES.forEach((a, i) => {
       const obj = Shapes.child(this.full, "Age" + a)
@@ -273,6 +288,18 @@ export class Panel {
     })
   }
 
+  get footnote(): string {
+    return this.foot.text
+  }
+
+  /** While surfaces are removed in the Lens, the footnote says so: nothing real has moved. */
+  setRemoved(count: number): void {
+    if (count === this.removed) return
+    this.removed = count
+    this.foot.text = count ? removedNote(count) : FOOTNOTE
+    this.foot.textFill.color = count ? AMBER : MUTED
+  }
+
   setActionText(text: string): void {
     textOf(this.action)!.text = text
   }
@@ -306,6 +333,7 @@ export class Panel {
     const rooms: [Text, number][] = [
       [this.title, this.textWidth],
       [this.sub, PANEL_WIDTH - 1],
+      [this.foot, PANEL_WIDTH - 1],
     ]
     for (const c of this.cards) rooms.push([c.name, c.back.size.x], [c.value, c.back.size.x])
     const across = rooms
@@ -350,8 +378,8 @@ export class Panel {
 
   private get height(): number {
     if (!this.hasControls) return this.header + 2 * PAD
-    // Padding, header, the captioned row of ages and the button, a gap between each.
-    return PAD + this.header + CAPTION_LINE + 2 * (GAP + PILL_HEIGHT) + PAD
+    // Padding, header, the captioned row of ages and the button, a gap between each, then the footnote.
+    return PAD + this.header + CAPTION_LINE + 2 * (GAP + PILL_HEIGHT) + FOOT_LINE + PAD
   }
 
   private buildCard(i: number): {obj: SceneObject; back: RoundedRectangle; name: Text; value: Text} {
@@ -431,6 +459,8 @@ export class Panel {
     })
     this.action.enabled = this.hasControls
     place(this.action, PANEL_WIDTH / 2, rows - PILL_HEIGHT - GAP)
+    this.foot.getSceneObject().enabled = this.hasControls
+    place(this.foot.getSceneObject(), PANEL_WIDTH / 2, rows - 1.5 * PILL_HEIGHT - GAP - 0.4 - FOOT_LINE / 2, 0.3)
     this.placeAnswer()
     this.placeShrink()
   }
@@ -482,7 +512,7 @@ function cardsFor(detail: string): {name: string; value: string; color: vec4}[] 
   if (!reach) return [{name: second.charAt(0).toUpperCase() + second.slice(1), value: height[0] + " up", color: AMBER}]
   return [
     {name: "Item height", value: height[0], color: Number(height[1]) > Number(reach[1]) ? AMBER : MINT},
-    {name: "Child reaches", value: reach[0], color: MINT},
+    {name: "Est. reach", value: reach[0], color: MINT},
   ]
 }
 

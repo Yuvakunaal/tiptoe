@@ -279,8 +279,8 @@ export function footing(s: Top, outs: Outline[], from: Pt | null = null): Pt | n
 const WALK = 10
 
 /** A way along the floor from a to b that keeps clear of furniture: corners only. null if none. */
-export function floorPath(a: Pt, b: Pt, outs: Outline[]): Pt[] | null {
-  const clear = (p: Pt, q: Pt) => along(p, q).every((k) => !within(k, 0, outs))
+export function floorPath(a: Pt, b: Pt, outs: Outline[], margin: number = MARGIN): Pt[] | null {
+  const clear = (p: Pt, q: Pt) => along(p, q).every((k) => !within(k, 0, outs, margin))
   if (clear(a, b)) return [a, b]
   const all = [a, b].concat(...outs.map((o) => o.ring))
   const x0 = Math.min(...all.map((p) => p.x)) - 60
@@ -305,7 +305,7 @@ export function floorPath(a: Pt, b: Pt, outs: Outline[]): Pt[] | null {
         const z = Math.floor(here.i / w) + dz
         if ((!dx && !dz) || x < 0 || z < 0 || x >= w || z >= d) continue
         const i = z * w + x
-        if (!blocked.has(i)) blocked.set(i, within(at(i), 0, outs))
+        if (!blocked.has(i)) blocked.set(i, within(at(i), 0, outs, margin))
         if (blocked.get(i) && i !== goal) continue
         const c = here.c + WALK * Math.hypot(dx, dz)
         if (cost.has(i) && cost.get(i)! <= c) continue
@@ -706,10 +706,10 @@ export function floorTree(root: Pt, ends: Pt[], surfaces: Top[] = []): TreeStep[
     }
   }
   let joins: {x: number; z: number; walked: number}[] = [{x: base.x, z: base.z, walked: 0}]
-  const put = (x: number, z: number, hx: number, hz: number, walked: number) => {
+  const put = (x: number, z: number, hx: number, hz: number, walked: number, margin: number) => {
     const step = {x, z, h: 0, headingX: hx, headingZ: hz, side: placed.length % 2 === 0 ? -1 : 1, on: 0, walked}
-    if (within(drawnAt(step), 0, outs)) step.side = 0
-    if (within(drawnAt(step), 0, outs)) return
+    if (within(drawnAt(step), 0, outs, margin)) step.side = 0
+    if (within(drawnAt(step), 0, outs, margin)) return
     placed.push(step)
     joins.push(step)
   }
@@ -731,13 +731,21 @@ export function floorTree(root: Pt, ends: Pt[], surfaces: Top[] = []): TreeStep[
     if (length < (placed.length ? 3 : 0.01)) continue
     let walked = from.walked
     let at: Pt = from
-    for (const corner of (floorPath(from, to, outs) || [to, to]).slice(1)) {
+    // A climb keeps the take-off it was built with while the scanned outline round it grows, so
+    // it can end up inside the margin: then the way there only has to stay out of the furniture.
+    let margin = MARGIN
+    let path = floorPath(from, to, outs)
+    if (!path) {
+      margin = 0
+      path = floorPath(from, to, outs, margin)
+    }
+    for (const corner of (path || [to, to]).slice(1)) {
       const run = off(at, corner)
       if (run < 0.01) continue
       const hx = (corner.x - at.x) / run
       const hz = (corner.z - at.z) / run
       // The first branch starts with a footprint on the root itself.
-      if (!placed.length) put(at.x, at.z, hx, hz, 0)
+      if (!placed.length) put(at.x, at.z, hx, hz, 0, margin)
       const count = Math.max(1, Math.round(run / STRIDE))
       for (let i = 1; i <= count; i++) {
         const d = (run * i) / count
@@ -745,7 +753,8 @@ export function floorTree(root: Pt, ends: Pt[], surfaces: Top[] = []): TreeStep[
         const z = at.z + hz * d
         // Where a branch has only just left another, there is no room for a second footprint.
         if ((i < count || corner !== to) && placed.some((p) => off(p, {x, z}) < TREE_APART)) continue
-        put(x, z, hx, hz, walked + d)
+        // The take-off itself is kept wherever it is still outside the furniture.
+        put(x, z, hx, hz, walked + d, i === count && corner === to ? 0 : margin)
       }
       walked += run
       at = corner
@@ -754,6 +763,15 @@ export function floorTree(root: Pt, ends: Pt[], surfaces: Top[] = []): TreeStep[
   return placed
 }
 const TREE_APART = 11
+
+/**
+ * What the drawn floor tree depends on, to the nearest cm: it is redrawn only when this changes. The
+ * points are copied field by field, as JSON.stringify of a Lens vec3 gives {}.
+ */
+export function trunkKey(start: Pt, ends: Pt[], surfaces: Top[]): string {
+  const flat = (p: Pt) => Math.round(p.x) + "," + Math.round(p.z)
+  return [[start], ends, ...outlines(surfaces).map((o) => o.ring)].map((list) => list.map(flat).join(" ")).join(";")
+}
 
 /** How far in from the edge of its squares an outline runs, and how much each corner is rounded. */
 const OUTLINE_HALF = 3
@@ -790,7 +808,7 @@ export function stepRises(heights: number[], age: Age): Rise[] {
   return heights.map((h, i) => ({number: i + 1, up: Math.round(Math.max(0, h - (i ? heights[i - 1] : 0))), limit: RULES[age].maxStep}))
 }
 
-/** When an age has nothing to climb: what can still be reached without climbing. */
-export const nothingLine = (age: Age) => `Nothing to climb.\nHands still reach\n${RULES[age].reach} cm from the floor`
+/** When no climb is found for an age: only what was scanned was looked at, and the reach is a preset. */
+export const nothingLine = (age: Age) => `No climb found\nin scanned area\nFloor reach est. ${RULES[age].reach} cm`
 
-export const upLine = (up: number, limit: number) => `climbs ${up} cm\n(can manage ${limit})`
+export const upLine = (up: number, limit: number) => `step up ${up} cm\n(model limit ${limit})`

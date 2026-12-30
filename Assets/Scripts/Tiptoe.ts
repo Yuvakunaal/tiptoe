@@ -44,19 +44,22 @@ const START_AHEAD = 160
 /** A surface the scan loses for less than this is still on the map (s). */
 const KEEP_LOST = 3
 export const LINE_LOOK = "Look around\nincluding the floor"
-export const LINE_PINCH = "Pinch a spot"
+export const LINE_PINCH = "Pinch a spot\nwhere the item is"
+export const LINE_MISSED = "No surface there\nLook at the spot\nand pinch again"
+/** How long a pinch that found no surface is answered for (s). */
+const MISSED_SECONDS = 2.5
 export const LINE_CHECK = "Check an item"
 export const LINE_BACK = "Back to map"
-export const mapLine = (n: number) => `${n} surface${n === 1 ? "" : "s"}\nReachable by climbing`
-/** No "nothing to climb" until the floor has been seen this long (s). */
+export const mapLine = (n: number) => `${n} surface${n === 1 ? "" : "s"}\nEstimated reachable by climbing`
+/** No "no climb found" until the floor has been seen this long (s). */
 const NOTHING_AFTER = 3
 export const LINE_NEW_SPOT = "Pinch a new spot"
-export const LINE_LOOKING = "Looking..."
-export const LINE_NO_ROUTE = "No route found\nThis is not a\nsafety check"
-export const LINE_FROM_FLOOR = "Within reach\nfrom the floor"
-export const LINE_MOVE = "Move this away"
-export const LINE_MOVED = "Moved away"
-export const climbLine = (steps: number) => `${steps} step${steps === 1 ? "" : "s"}\nReachable by climbing`
+export const LINE_LOOKING = "Scan incomplete\nLook around"
+export const LINE_NO_ROUTE = "No route found\nin scanned area\nNot a safety check"
+export const LINE_FROM_FLOOR = "Within reach\nEstimated, from the floor"
+export const LINE_MOVE = "Try without this"
+export const LINE_MOVED = "Removed in Lens\nPinch to undo"
+export const climbLine = (steps: number) => `${steps} step${steps === 1 ? "" : "s"}\nEstimated reachable by climbing`
 
 /** The dotted line from the last footprint up to the item: dot radius and spacing (cm). */
 const REACH_DOT_RADIUS = 1
@@ -143,6 +146,7 @@ export class Tiptoe extends BaseScriptComponent {
   private chimedMap = false
   private ringMaterial: Material
   private itemHovered = false
+  private missedUntil = 0
   private moveHost: SceneObject
   private moveTarget = 0
 
@@ -177,6 +181,9 @@ export class Tiptoe extends BaseScriptComponent {
   }
   get panelMinimised(): boolean {
     return this.panel.minimised
+  }
+  get footnote(): string {
+    return this.panel.footnote
   }
   get smallLine(): string {
     return this.panel.smallLine
@@ -435,7 +442,8 @@ export class Tiptoe extends BaseScriptComponent {
 
   private regroup(): void {
     this.found = this.grid.surfaces()
-    this.mapTops = keepRecent(this.found, this.recent, getTime(), KEEP_LOST)
+    // A surface is on show until the regroup after the last that found it, so one interval is added.
+    this.mapTops = keepRecent(this.found, this.recent, getTime(), KEEP_LOST + REGROUP_EVERY)
     // A surface the user has just moved away, or brought back, is taken as it is now.
     for (const s of this.mapTops) {
       const now = this.found.find((f) => f.id === s.id)
@@ -451,6 +459,7 @@ export class Tiptoe extends BaseScriptComponent {
       this.foundAt.set(s.id, getTime())
     }
     this.drawOutlines()
+    this.panel.setRemoved(this.found.filter((s) => s.moved).length)
     if (floorMoved) {
       this.map.clear(getTime())
       this.mapFrom = null
@@ -586,7 +595,7 @@ export class Tiptoe extends BaseScriptComponent {
 
   // ---------------------------------------------------------------- moved-away surfaces
 
-  /** Faint outline and "Moved away" over each dimmed surface; pinching it brings it back. */
+  /** Faint outline and a "Removed in Lens" tag over each dimmed surface; pinching it brings it back. */
   private drawOutlines(): void {
     const moved = new Set<number>()
     for (const s of this.found) {
@@ -612,7 +621,8 @@ export class Tiptoe extends BaseScriptComponent {
     const visual = obj.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
     visual.mainMaterial = material
     visual.renderOrder = 3
-    const label = Shapes.label(obj, "MovedLabel", LINE_MOVED, 120, vec3.zero())
+    const label = Shapes.label(obj, "MovedLabel", LINE_MOVED, 90, vec3.zero())
+    Shapes.plate(label)
     const target = Shapes.child(obj, "MovedTarget" + id)
     const interactable = this.makeTarget(target, this.box(vec3.one()))
     interactable.onTriggerEnd.add(() => this.restore(id))
@@ -702,11 +712,16 @@ export class Tiptoe extends BaseScriptComponent {
     if (this.state !== "ready" && this.state !== "relocating") return
     const end = start.add(direction.normalize().uniformScale(RANGE))
     this.session.hitTest(start, end, (hit) => {
-      if (hit && (this.state === "ready" || this.state === "relocating")) this.hide(hit.position, hit.normal)
+      if (this.state !== "ready" && this.state !== "relocating") return
+      if (hit) return this.hide(hit.position, hit.normal)
+      // A pinch that does nothing looks broken: say why.
+      this.missedUntil = getTime() + MISSED_SECONDS
+      this.say(LINE_MISSED)
     })
   }
 
   private hide(spot: vec3, normal: vec3): void {
+    this.missedUntil = 0
     this.itemSpot = spot
     this.itemNormal = normal
     this.state = "hidden"
@@ -1144,7 +1159,7 @@ export class Tiptoe extends BaseScriptComponent {
       }
     }
     for (const p of this.reachPoints()) taken.push(facing(p, 2, 2))
-    // Where "Moved away" will be once pressed: a second pinch in the same place must not undo the first.
+    // Where the removed tag will be once pressed: a second pinch in the same place must not undo the first.
     const moving = this.found.find((s) => s.id === this.moveTarget)
     let tag: Box | null = null
     if (moving) {
@@ -1314,7 +1329,8 @@ export class Tiptoe extends BaseScriptComponent {
     }
     this.pointAt(offView, target)
     if (this.state === "looking") this.say(LINE_LOOK)
-    else if (this.state === "ready") this.say(LINE_PINCH)
+    else if (this.state === "ready") this.say(now < this.missedUntil ? LINE_MISSED : LINE_PINCH)
+    else if (this.state === "relocating") this.say(now < this.missedUntil ? LINE_MISSED : LINE_NEW_SPOT)
     this.panel.tick(getDeltaTime())
     this.pulse(now)
     const back = this.camera.getSceneObject().getTransform().getWorldRotation().multiplyVec3(vec3.forward())
@@ -1410,10 +1426,10 @@ export class Tiptoe extends BaseScriptComponent {
     const h = this.itemAboveFloor().h
     const reach = RULES[this.age].reach
     // Low enough, yet not reached from the floor: there is nowhere to stand close enough to it.
-    if (this.route.kind !== "floor" && h <= reach) return `Item ${Math.round(h)} cm up · out of reach from floor`
+    if (this.route.kind !== "floor" && h <= reach) return `Item ${Math.round(h)} cm up · outside floor reach`
     // Never "95 cm up, reach 95" for an item just out of reach.
     const shown = h > reach ? Math.max(Math.round(h), reach + 1) : Math.round(h)
-    return `Item ${shown} cm up · child reaches ${reach} cm`
+    return `Item ${shown} cm up · est. reach ${reach} cm`
   }
 
   /** A gentle breath in the ring's light; it never changes size. Steady while aimed at. */

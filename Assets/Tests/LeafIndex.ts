@@ -37,6 +37,7 @@ import {PanelMinimiseScenario} from "./PanelMinimiseScenario"
 import {MapShot12Scenario} from "./MapShot12Scenario"
 import {PointerScenario} from "./PointerScenario"
 import {StandingScenario} from "./StandingScenario"
+import {FeedbackScenario} from "./FeedbackScenario"
 
 @component
 export class LeafIndex extends BaseScriptComponent {
@@ -79,5 +80,6 @@ export class LeafIndex extends BaseScriptComponent {
     {id: "map_shot_12", typename: MapShot12Scenario.getTypeName()},
     {id: "m9_pointer", typename: PointerScenario.getTypeName()},
     {id: "m10_standing", typename: StandingScenario.getTypeName()},
+    {id: "m11_feedback", typename: FeedbackScenario.getTypeName()},
   ]
 }

@@ -26,10 +26,11 @@ export class Badges {
   constructor(root: SceneObject, flat: Material) {
     this.parent = Shapes.child(root, "Badges")
     this.disc = Shapes.polyMesh([Shapes.ellipse(0, 0, RADIUS, RADIUS, false)])
-    this.material = Shapes.flatMaterial(flat, new vec4(0.03, 0.52, 0.48, 1))
+    this.material = Shapes.flatMaterial(flat, new vec4(0.02, 0.34, 0.31, 1))
     this.material.mainPass.depthTest = false
     this.line = Shapes.label(this.parent, "StepRise", "", 130, vec3.zero())
     this.line.renderOrder = 36
+    Shapes.plate(this.line)
     this.line.getSceneObject().enabled = false
   }
 

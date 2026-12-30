@@ -1,7 +1,7 @@
 // Run from the repo root: node --test tests/route.test.ts
 import {test} from "node:test"
 import assert from "node:assert/strict"
-import {findRoute, planSteps, nearest, walkEnd, climbEdge, outlineHolding, climbMap, climbSteps, floorTree, smoothOutline, stepRises, upLine, nothingLine, reachLine, RULES} from "../Assets/Scripts/RouteLogic.ts"
+import {findRoute, planSteps, nearest, walkEnd, climbEdge, outlineHolding, climbMap, climbSteps, floorTree, smoothOutline, stepRises, upLine, nothingLine, reachLine, trunkKey, RULES} from "../Assets/Scripts/RouteLogic.ts"
 import type {Age, Item, Reached, Top} from "../Assets/Scripts/RouteLogic.ts"
 import {Grid, floorOf, keepRecent} from "../Assets/Scripts/Surfaces.ts"
 
@@ -381,12 +381,12 @@ test("steps are numbered from the floor, each with its rise and the age's limit"
   assert.deepEqual(stepRises([28.4, 55], 12).map((s) => [s.number, s.up, s.limit]), [[1, 28, 30], [2, 27, 30]])
   // A step down is not a rise.
   assert.equal(stepRises([50, 37], 24)[1].up, 0)
-  assert.equal(upLine(42, 45), "climbs 42 cm\n(can manage 45)")
+  assert.equal(upLine(42, 45), "step up 42 cm\n(model limit 45)")
 })
 
 test("nothing to climb: the line gives that age's reach from the floor", () => {
   for (const [age, cm] of [[12, 87], [18, 95], [24, 101], [36, 112]] as [Age, number][]) {
-    assert.equal(nothingLine(age).split("\n").join(" "), `Nothing to climb. Hands still reach ${cm} cm from the floor`)
+    assert.equal(nothingLine(age).split("\n").join(" "), `No climb found in scanned area Floor reach est. ${cm} cm`)
   }
 })
 
@@ -484,4 +484,66 @@ test("rule: a slightly taller thing at one end of a sideboard does not stop a ch
   const item = {x: 60, z: -499, h: 123}
   const room = [top(1, 36, -80, -500, 220, 50), taller]
   assert.deepEqual(findRoute(room, item, 18, START), {kind: "climb", ids: [1]})
+})
+
+test("surfaces: a removed surface that splits in two stays removed, both pieces", () => {
+  const grid = new Grid()
+  // A 4 x 2 patch, a one-square bridge, and a 2 x 2 patch, all at 40 cm.
+  const big: [number, number][] = [0, 1, 2, 3].flatMap((x) => [[x, 0], [x, 1]] as [number, number][])
+  const small: [number, number][] = [5, 6].flatMap((x) => [[x, 0], [x, 1]] as [number, number][])
+  for (const [x, z] of [...big, ...small, [4, 0] as [number, number]]) grid.add(x * 10 + 5, 40, z * 10 + 5)
+  const [whole] = grid.surfaces()
+  grid.setMoved(whole.id, true)
+  grid.surfaces()
+  // The bridge's measured height drifts until it no longer joins the two.
+  for (const y of [42.9, 45.5, 48]) for (let i = 0; i < 80; i++) grid.add(45, y, 5)
+  const after = grid.surfaces()
+  assert.equal(after.length, 2)
+  assert.deepEqual(after.map((s) => s.moved), [true, true])
+})
+
+test("map: the floor tree is redrawn when an arc's start moves, whatever kind of point it is", () => {
+  // A native vector keeps x and z behind getters, so JSON.stringify gives {} for it.
+  class Native {
+    #x: number
+    #z: number
+    constructor(x: number, z: number) {
+      this.#x = x
+      this.#z = z
+    }
+    get x() {
+      return this.#x
+    }
+    get z() {
+      return this.#z
+    }
+  }
+  const start = {x: 0, z: 0}
+  assert.notEqual(trunkKey(start, [new Native(100, 0)], []), trunkKey(start, [new Native(116, 0)], []))
+  assert.equal(trunkKey(start, [new Native(100, 0)], []), trunkKey(start, [new Native(100.2, 0)], []))
+})
+
+/** True when every footprint but the root has one nearer the root within a stride or so. */
+function joinedUp(tree: {x: number; z: number; walked: number}[]) {
+  const off = (a: {x: number; z: number}, b: {x: number; z: number}) => Math.hypot(a.x - b.x, a.z - b.z)
+  return tree.every((s) => s.walked === 0 || tree.some((p) => p.walked < s.walked && off(p, s) <= 25))
+}
+
+test("map: a branch still ends at a take-off that a grown outline has come within 10 cm of", () => {
+  // The arc keeps the take-off it was built with; the table's outline now stops 6 cm short of it.
+  const table = top(1, 40, 100, 0, 60, 60)
+  const end = {x: 96, z: 30}
+  const tree = floorTree({x: 0, z: 30}, [end], [table])
+  assert.ok(tree.some((s) => Math.hypot(s.x - end.x, s.z - end.z) < 0.1), "a footprint at the end")
+  assert.ok(joinedUp(tree))
+})
+
+test("map: a branch arrives at a take-off in a gap too narrow to plan through", () => {
+  // A table and a higher counter, outlines 14 cm apart: keeping 10 cm clear of both leaves no way in.
+  const left = top(1, 40, 100, -100, 60, 120)
+  const right = top(2, 70, 100, 30, 60, 120)
+  const end = {x: 135, z: 25}
+  const tree = floorTree({x: 0, z: 25}, [end], [left, right])
+  assert.ok(tree.some((s) => Math.hypot(s.x - end.x, s.z - end.z) < 0.1), "a footprint at the end")
+  assert.ok(joinedUp(tree))
 })

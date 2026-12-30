@@ -228,3 +228,15 @@ export function label(parent: SceneObject, name: string, text: string, size: num
   t.renderOrder = 20
   return t
 }
+
+/**
+ * A black plate behind a label. On the display black is clear, so the room is not darkened: it only
+ * takes away the arcs and outlines that would otherwise run through the words.
+ */
+export function plate(text: Text): void {
+  const back = text.backgroundSettings
+  back.enabled = true
+  back.fill.color = new vec4(0, 0, 0, 1)
+  back.margins = Rect.create(-0.8, 0.8, -0.5, 0.5)
+  back.cornerRadius = 1
+}

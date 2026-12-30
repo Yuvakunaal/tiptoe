@@ -1,12 +1,12 @@
 // Draws the climb map: a tree of footprints along the floor from one spot, then for every surface a
 // child can get onto, an arc and hands up to it and an outline tinted by level.
-import {Age, RULES, Reached, Step, Top, climbSteps, floorTree, inward, middleOf, outlines, within, drawnAt, smoothOutline, stepRises, upLine} from "./RouteLogic"
+import {Age, RULES, Reached, Step, Top, climbSteps, floorTree, inward, middleOf, outlines, within, drawnAt, smoothOutline, stepRises, upLine, trunkKey} from "./RouteLogic"
 import * as Draw from "./Draw"
 import * as Shapes from "./Shapes"
 
 /** Level 1, level 2, level 3 and up. */
 export const LEVEL_COLORS = [new vec4(0.45, 1.0, 0.9, 1), new vec4(1.0, 0.85, 0.35, 1), new vec4(1.0, 0.55, 0.7, 1)]
-export const reachLine = (cm: number) => `child reaches ${cm} cm`
+export const reachLine = (cm: number) => `est. reach ${cm} cm`
 
 /** Seconds: a level starts this long after the one below it. All three are drawn inside 2 s. */
 const LEVEL_GAP = 0.7
@@ -139,6 +139,8 @@ export class MapView {
       const changed = old !== undefined && (old.level !== r.level || old.from !== r.from)
       const grown = old !== undefined && (inside(old.takeOff) || old.prints.some((p) => inside(p.step)))
       const from = r.from ? surfaceOf(r.from) : null
+      // No climb is drawn from a surface that is not on the map yet: it comes once the one below has.
+      if (!old && r.from && !this.nodes.has(r.from)) continue
       let steps: Step[] = []
       // A surface held on the map while the scan lost it may have nowhere left to start from.
       if (!old || changed || grown) steps = climbSteps(surface, from, start, tops)
@@ -175,9 +177,13 @@ export class MapView {
     // Each branch ends where its arc starts. The arc stays as built while its surface fills in,
     // so the end is taken from the arc and not from the surface's shape now.
     const ends: {x: number; z: number}[] = []
-    this.nodes.forEach((node) => node.level === 1 && ends.push(node.climb.path(0)))
+    this.nodes.forEach((node) => {
+      if (node.level !== 1) return
+      const at = node.climb.path(0)
+      ends.push({x: at.x, z: at.z})
+    })
     // Finding ways round furniture is not free: only when an end or an outline moves.
-    const seen = JSON.stringify([start, ends, outlines(tops).map((o) => o.ring)], (_, v) => (typeof v === "number" ? Math.round(v) : v))
+    const seen = trunkKey(start, ends, tops)
     if (seen === this.trunkSeen) return
     this.trunkSeen = seen
     const wanted = new Set<string>()
@@ -285,6 +291,7 @@ export class MapView {
     const label = Shapes.label(root, "ReachLabel", "", LABEL_SIZE, vec3.zero())
     // Arcs and outlines of surfaces behind it would otherwise run through the words.
     label.renderOrder = 33
+    Shapes.plate(label)
     label.getSceneObject().enabled = false
 
     const node: Node = {

@@ -1,79 +1,94 @@
 # Tiptoe
 
-A Specs Lens for parents of toddlers aged 12 to 36 months. It draws a **climb map** of your
-room: every surface the glasses found that a child of the chosen age could climb onto, and the
-way up to each. A second mode, **Check an item**, answers whether a child could reach one spot.
+**See your room from a toddler's climbing perspective.**
 
-The Lens shows possible routes. It can't show that none exists in real life.
+Tiptoe is a Specs Lens for parents of children aged 12 to 36 months. Look around a room and it draws
+footprints, handholds and numbered steps onto the furniture, showing where a child of the chosen age
+could climb. Pinch a spot where something is kept and it shows a way there, if it finds one.
 
-The design brief is in [devpost/design-brief.md](devpost/design-brief.md).
+It gives an estimate from what the glasses have scanned. It is not a safety check.
 
-## About
+![The climb map in a dining room: footprints on the floor lead to two chairs and a stool, arcs and numbered badges show the steps up onto each seat and the table](devpost/screenshots/colorful-map-36.png)
 
-## How to open
+*The climb map at 36 months, in Lens Studio's Preview. All pictures here are unedited Preview captures.*
 
-1. Clone with [Git LFS](https://git-lfs.com) installed. Some binary files are stored in LFS. If
-   they look like small text pointers, run `git lfs pull`.
-2. Open `Base Template.esproj` in Lens Studio 5.26.0.
-3. In the Preview panel, set the device to SPECS (SPECS 27), the input to Interactive, and the
-   room to Colorful Home or Sunlit Room.
-4. Look around, including the floor. A click is a pinch. WASD moves, Q and E go down and up,
-   right-drag or hold Shift to look around.
+Built for [Learn AR with SPECS](https://learn-specs.devpost.com/) (Round 3).
+[Design brief](devpost/design-brief.md) · [Test results](devpost/test-results.md) · [Demo walkthrough](devpost/demo-walkthrough.md)
 
-## The panel
+## The problem
 
-One panel sits in the top-left corner of your view and stays there as you turn. It holds:
+A shelf that looks out of reach from adult height may not be, once there is a chair beside it. Judging
+that means adding up seat heights, gaps and a small child's reach, from a viewpoint much higher than
+theirs.
 
-- the answer, in large text;
-- four age buttons, **12, 18, 24 and 36 months** (18 is chosen at the start);
-- one button, "Check an item" or "Back to map";
-- in Check an item, the reason for the answer on one or two cards.
+## What Tiptoe does
 
-The minus button shrinks the panel to a small gear with the answer in a few words under it.
-Pinch the gear to open the panel again.
+- **Climb map.** Every scanned surface the model says a child could get onto, with the way up and the
+  number of climbs.
+- **Age presets.** 12, 18, 24 and 36 months. Each changes the step and reach limits, and the map is
+  drawn again.
+- **Check an item.** Pinch a spot. Tiptoe answers: within estimated floor reach, reachable by climbing
+  (with the route), or no route found in the scanned area.
+- **Try without this.** Take a piece of furniture out of the calculation and see the route change. It
+  is a simulation: nothing in the room moves, and a pinch puts it back.
 
-## The climb map
+## Why AR
 
-The map is the main mode. It opens once the Lens has seen the floor.
+The answer is about particular places in a particular room: this chair, then that table. On glasses
+the route is drawn on the furniture itself, at its real height, while both hands are free to move the
+chair. A list of measurements or a floor plan would leave the parent to do that mapping.
 
-1. Look around, including the floor. The panel reads "N surfaces, Reachable by climbing".
-2. Pinch an age. The map is drawn again for that age.
-3. Footprints start at one spot on the floor in front of you and branch like a tree. From the end
-   of a branch, an arc and two hands go up onto each surface, and a numbered badge counts the steps.
-4. Each surface has an outline tinted by level: teal for one climb, amber for two, pink for three
-   or more.
-5. Look at a surface to read "climbs N cm (can manage M)" and "child reaches N cm", which is its
-   height plus the child's reach. That climb stands out and the others dim.
-6. Pinch a footprint on furniture, then "Move this away". The map is drawn again without that
-   surface, which keeps a faint outline with a **"Moved away"** tag. Pinch the tag or the surface
-   to bring it back.
+## In the room
 
-## Check an item
+### Age changes the map
 
-1. Press "Check an item". The map hides and the panel reads "Pinch a spot".
-2. Pinch a spot on any surface or wall. "Looking..." shows while the scan round it is still
-   filling in.
-3. Footprints walk to the item, with a dotted line up to it. A climb shows an arc from each level
-   to the next, with both hands on the edge. The panel reads one of:
-   - "N steps, Reachable by climbing";
-   - "Within reach from the floor";
-   - "No route found, This is not a safety check". It only knows what you have scanned.
-4. The cards show "Item height" beside "Child reaches". Where there is no spot to stand by the
-   item, one card says so and gives the item's height.
-5. Change the age, move furniture away, or pinch the item to hide it somewhere else.
-6. Press "Back to map".
+| 12 months | 18 months |
+|---|---|
+| <img src="devpost/screenshots/colorful-map-12.png" alt="At 12 months the panel reads No climb found in scanned area and nothing is drawn on the furniture" width="420"> | <img src="devpost/screenshots/colorful-map-18.png" alt="At 18 months the same view shows footprints and arcs up onto chairs, a stool and the table" width="420"> |
+| No climb found in the scanned area: the seats are above the 30 cm step limit. | The same view with a 45 cm step limit. |
 
-## What is simulated
+### Checking one item
 
-- **Nothing is recognised.** The Lens sees level surfaces and their heights, not what they are.
-- **Moving furniture** is only marked in the Lens. It does not notice real furniture moving.
-- **No SPECS device was used.** Everything here was run in Lens Studio's Preview, with
-  simulated hands. World Query there covers only what the preview camera sees.
-- **Looking away** is faked in one test by pausing device tracking and turning the camera.
+| Reachable by climbing | Within floor reach |
+|---|---|
+| <img src="devpost/screenshots/colorful-check-36.png" alt="Footprints lead to a chair, arcs go up to the seat and then the table; the panel reads 2 steps" width="420"> | <img src="devpost/screenshots/colorful-within-reach.png" alt="Footprints walk to a spot and a dotted line goes up to a hand marker; the panel reads Within reach, item 103 cm, estimated reach 112 cm" width="420"> |
+| Two climbs, chair then table. | No climbing needed by the model: 103 cm against 112 cm of reach. |
 
-## The route rules are our assumptions
+### Trying without the chair
 
-The reach and step numbers below are **our assumptions, not research**.
+| Before | After |
+|---|---|
+| <img src="devpost/screenshots/colorful-move-button.png" alt="A route over the near chair to the table, with a Try without this button by a footprint" width="420"> | <img src="devpost/screenshots/colorful-moved-away.png" alt="The near chair is outlined and labelled Removed in Lens, and the route now goes over another chair; the panel notes that one surface is removed" width="420"> |
+| A route over one chair. | Without it, another way is found. The panel says a surface is removed. |
+
+The same views in a second room are in [devpost/screenshots/](devpost/screenshots/) (`sunlit-*`).
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[World Query<br/>hit tests] --> B[Level hits on a<br/>10 cm grid]
+  B --> C[Surfaces and floor]
+  C --> D[Climb graph for<br/>the chosen age]
+  D --> E[Climb map]
+  D --> F[Route to a<br/>pinched spot]
+  E --> G[Footprints, arcs,<br/>badges, panel]
+  F --> G
+```
+
+1. **Scan.** Rays are cast into the view, and hits on level surfaces are kept
+   ([Tiptoe.ts](Assets/Scripts/Tiptoe.ts)).
+2. **Surfaces.** Hits are grouped on a 10 cm grid. The lowest large surface is the floor
+   ([Surfaces.ts](Assets/Scripts/Surfaces.ts)).
+3. **Routes.** A surface is climbable if it is within the step and gap limits from the floor or from
+   another climbable surface. For an item, the fewest climbs wins, then the shortest walk
+   ([RouteLogic.ts](Assets/Scripts/RouteLogic.ts)).
+4. **Drawing.** Floor paths keep 10 cm clear of furniture where there is room, and branch from one
+   spot ([MapView.ts](Assets/Scripts/MapView.ts)).
+
+### The model's limits
+
+These numbers are **illustrative assumptions, not research**.
 
 | Age | Max step up | Reach |
 |---|---|---|
@@ -82,54 +97,75 @@ The reach and step numbers below are **our assumptions, not research**.
 | 24 months | 50 cm | 101 cm |
 | 36 months | 50 cm | 112 cm |
 
-- Max gap between surfaces: 30 cm. Reach is no more than 30 cm sideways.
-- Anything less than 10 cm above the floor counts as floor, not a climb.
-- Heights within 3 cm are one surface. Patches under 20 x 20 cm are ignored.
-- The floor is the lowest large surface seen. A lower one found later takes its place.
-- Check an item: fewest hops wins, then shortest. The current route is kept while it still works.
-- A child can't reach through the surface holding the item, gaps in its scan included.
-- A child can't stand under furniture, in an unscanned gap inside it, or within 14 cm of a wall
-  that holds the item.
-- Check an item gives no answer until the scan within 1 m of the spot has held still for about 1 s.
+- Gap between surfaces: 30 cm at most. Sideways reach: 30 cm at most.
+- Less than 10 cm above the floor counts as floor. Heights within 3 cm are one surface.
+- Patches under 20 x 20 cm are ignored.
+- A child can't reach through a surface, or stand under furniture.
+- Behind furniture holding an item, a child only stands on floor that was scanned.
 
-A child never stands under or inside a raised surface: no footprint, standing point or arc start
-lies within 10 cm of a scanned surface that is higher than where the child is, seen from above, and
-the dotted reach line goes past furniture, not through it. The 10 cm applies when a route is planned.
-If the scan grows afterwards, what is drawn may end up closer than that, but not inside a surface's
-outline. One exception: a climb already on the map is not removed, so if the scan grows over its
-start and there is no other place to start, the old one stays.
+## Built with
 
-It is also **my assumption** that behind furniture holding the item, a child only stands on floor the
-scan saw. There is usually a wall there, which the scan does not report.
+| Part | Used |
+|---|---|
+| Editor | Lens Studio 5.26.0 |
+| Target | SPECS 27 |
+| Language | TypeScript |
+| Scanning | World Query hit tests |
+| Input and UI | InteractionKit, UIKit |
+| In-Lens tests | LEAF |
+| Unit tests | Node 24.2.0, `node --test` |
 
-## Known limits
+## Getting started
 
-- The map shows only what has been scanned, and counts can differ from one launch to the next.
-  Small patches, such as the top of a speaker, come and go. A surface lost by the scan stays on
-  the map for 3 s.
-- A surface scanned late joins the map late, out of level order.
-- Floor footprints behind furniture can look as if they are on it: the display hides nothing
-  behind real objects.
-- Neither test room has a surface three climbs up.
+No glasses are needed: everything here runs in Lens Studio's Preview.
+
+1. Install [Git LFS](https://git-lfs.com), then clone. If binary files look like small text pointers,
+   run `git lfs pull`.
+2. Open `Base Template.esproj` in Lens Studio 5.26.0.
+3. In the Preview panel set the device to SPECS 27, the input to Interactive, and the room to
+   Colorful Home or Sunlit Room.
+4. Look around, including the floor. A click is a pinch. WASD moves, Q and E go down and up,
+   right-drag or hold Shift to look.
+5. Press an age. Press "Check an item", pinch a spot, then pinch a footprint on furniture and press
+   "Try without this".
+
+The panel sits in the top-left of the view. Its minus button shrinks it to a small gear with a
+one-line answer.
 
 ## Tests
-
-LEAF scenarios in Preview, in both rooms. Every result, fails included:
-[devpost/test-results.md](devpost/test-results.md). Test spots and camera poses:
-[devpost/test-spots.md](devpost/test-spots.md).
-
-Unit tests for the route and surface logic, from the repo root with Node 24.2.0:
 
 ```sh
 node --test tests/route.test.ts
 ```
 
-They cover [RouteLogic.ts](Assets/Scripts/RouteLogic.ts) and
-[Surfaces.ts](Assets/Scripts/Surfaces.ts), which have no Lens Studio imports. Node may print
-warnings about type stripping and module type.
+51 unit tests of the route and surface logic. Node may print warnings about type stripping.
 
-## AI workflow
+38 LEAF scenarios drive the Lens in Preview, in Colorful Home and Sunlit Room. About half mainly set
+up a view for a picture. On the final code each passed at least once in each room. Not all pass every
+time: the map test `m1_map` passed 7 of 8 runs in Colorful Home (one surface was drawn late), and
+some runs hang just after a recompile or room change. Every result, failures included, is in
+[devpost/test-results.md](devpost/test-results.md); camera poses are in
+[devpost/test-spots.md](devpost/test-spots.md).
 
-1. **plan-lens**: a short interview that produced the design brief.
-2. **CLAD**: Claude Code built the Lens from that brief, using the Lens Studio MCP to edit the
-   project, run the Preview and run the LEAF scenarios.
+## Privacy and limitations
+
+Tiptoe's scripts make no network requests, read no camera frames or microphone, and save nothing
+between launches. They use surface hit tests and hand input. The project also contains test tooling,
+which is not part of the experience.
+
+- **Not a safety assessment.** It does not replace supervision or childproofing.
+- **Not tested on glasses.** Legibility, scanning and hand input on a headset are unverified.
+- **Only what has been scanned.** Hidden, unscanned or thin things are missed, and "no route found"
+  does not mean there is none. Counts can differ between scans, and small patches can come and go.
+- **Nothing is recognised.** The Lens knows level surfaces and heights, not what they are, how stable
+  they are, or whether they move.
+- **Removal is simulated.** It does not notice real furniture being moved.
+- **Children differ.** Pulling up drawers, dragging a stool, jumping and many other things are not
+  modelled.
+- The display cannot hide things behind real objects, so floor prints behind furniture can look as if
+  they are on it.
+
+## How it was made
+
+The design brief came from the **plan-lens** interview. **CLAD** (Claude Code with the Lens Studio
+MCP) built the Lens from it, ran the Preview and ran the tests.

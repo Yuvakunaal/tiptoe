@@ -369,3 +369,79 @@ none was changed. Unit tests: **47 of 47**. In both rooms these passed first tim
 `c2_climb`, `c2_early_pinch`, `c3_age`, `c4_move_restore`, `c4_out_of_view_arrow`, `c5_hide_again`,
 `m5_check`, `m7_corner`, `m8_minimise` and `video_spot`. `m9_pointer` was not rerun. The five Colorful
 Home pictures that show the card were retaken, and it fits.
+
+## Quality pass: wording, readability and four bugs (2026-12-30)
+
+Lens Studio 5.26.0 Preview, `Preview 1`, both rooms. Not run on a device.
+
+### Unit tests
+
+`node --test tests/route.test.ts` (Node 24.2.0): **47 of 47** before any change, **51 of 51** after.
+
+Two existing expected strings were changed, because the wording they check was changed on request:
+the step label is now "step up 42 cm / (model limit 45)", and the empty map reads "No climb found in
+scanned area / Floor reach est. N cm". No other assertion was changed or removed.
+
+Four tests were added, each for a bug below. The split-surface test and the two floor-tree tests fail
+without their fix.
+
+### Bugs fixed
+
+| Bug | Cause | Test |
+|---|---|---|
+| The floor tree was not redrawn when an arc's start moved | The redraw key used `JSON.stringify` on Lens vectors, which gives `{}` | unit: redraw key |
+| A removed surface that split in two came back | Only the piece that kept the old ID stayed removed | unit: split surface |
+| A branch of the floor tree stopped short of its climb, or vanished | The 10 cm clearance also applied to the take-off after the scanned outline grew over that margin | unit: two floor-tree tests |
+| A surface the scan lost briefly could go before 3 s were up | The 3 s ran from one regroup earlier than the one shown | `m1_map` "surfaces blinking" |
+
+Also added: a pinch that hits no surface now says so; the panel says when a surface is removed. Both
+are checked by the new scenario `m11_feedback`.
+
+### LEAF, before changes (Colorful Home, unchanged code)
+
+| Scenario | Result |
+|---|---|
+| m1_map | failed: "a branch of the floor tree ends at the climb"; on later runs also a late surface (3.17 s), one hang, then a pass |
+| m2_levels | passed |
+| m5_check | failed with my wrong camera pose (not a Lens fault); at the right pose failed "the same surfaces" |
+
+### LEAF, final code
+
+All 38 scenarios passed at least once in Colorful Home and at least once in Sunlit Room. `m9_pointer`
+scored 5 of 5 on all 13 controls in both. That is not the same as every run passing:
+
+| Room | `m1_map`, one fresh Lens start per run | Failure |
+|---|---|---|
+| Colorful Home | 7 of 8 passed | one surface at 43 cm drawn after 9.13 s |
+| Sunlit Room | 5 of 5 passed, plus one run that hung | |
+
+### Failures on the way, and still open
+
+- **Late surfaces** in `m1_map` (2.3 to 9.1 s against a 2 s limit), several runs, both before and after
+  the changes. Not root-caused. The test counts from when a surface is first seen, not from when it
+  becomes climbable; which of the two is slow was not established.
+- **Small patches come and go.** `m1_map` "came back" (a 4 to 5 square patch taking a new ID) and twice
+  "a badge for every climb". Not fixed.
+- **m5_check** "the same surfaces": one surface more or fewer after Back to map, as in earlier rounds.
+- **Hangs and cancelled runs:** usually the first run after a recompile or a room change. Cause not
+  proven. Each scenario passed on a later run.
+- **My errors:** `m5_check` and `shot_within` were each run from the wrong camera pose and failed; both
+  passed from the pose in test-spots.md.
+
+### Contrast
+
+White text against its background, measured on Preview screenshots from one pose, before and after:
+
+| | Header | Sub-line | Age pills | Action button |
+|---|---|---|---|---|
+| Sunlit Room | 4.78 to 5.19 | 4.02 to 4.85 | 3.62 to 4.86 | 2.79 to 4.39 |
+| Colorful Home | 14.11 to 17.83 | 8.92 to 14.79 | 7.42 to 17.22 | 4.39 to 10.49 |
+
+A headset adds light to the real room, so these say nothing certain about glasses.
+
+### Not covered
+
+No headset. No systematic sweep of viewing distances; runs used the poses in test-spots.md and the
+standing scenario. The "Scan incomplete" message has no picture. Sound was not heard.
+
+`devpost/screenshots/` was retaken on this code, 15 per room.

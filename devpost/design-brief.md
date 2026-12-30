@@ -184,6 +184,18 @@ Climb map simplify (approved 2026-12-27; where these differ from the text above,
   you scanned"); one fixed panel (was a separate age control that glided after me). The dated
   entries above keep the wording of their day.
 
+- **2026-12-30, wording and readability (asked for by me).** Where these differ from the text above,
+  these apply:
+  - Answers say what they rest on: "Estimated reachable by climbing", "Within reach, estimated, from
+    the floor", "No route found in scanned area, not a safety check", "No climb found in scanned
+    area", "Scan incomplete, look around".
+  - The panel carries "Estimate only, not a safety check", replaced by "Simulation: N surface(s)
+    removed" while something is removed. The ages are marked illustrative.
+  - "Move this away" is now "Try without this", and "Moved away" is "Removed in Lens, pinch to undo".
+  - The step label reads "step up N cm (model limit M)" and "est. reach N cm".
+  - A pinch that hits no surface says so.
+  - Route rules and numbers are unchanged.
+
 ## Out of scope
 - Object recognition.
 - Actually detecting moved furniture.

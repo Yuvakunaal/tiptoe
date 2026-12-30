@@ -116,7 +116,9 @@ export class Grid {
       const isNew = id === 0
       if (isNew) id = this.nextId++
       taken.add(id)
-      const old = group.filter((l) => l.sid === id)
+      // Every square reported before has a say, whatever id it had: a piece split off a moved-away
+      // surface takes a new id and is still moved away.
+      const old = group.filter((l) => l.sid)
       const moved = old.length > 0 && old.filter((l) => l.moved).length * 2 > old.length
       let sum = 0
       for (const l of group) {
