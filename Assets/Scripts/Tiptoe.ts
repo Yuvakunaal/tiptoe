@@ -52,7 +52,7 @@ export const mapLine = (n: number) => `${n} surface${n === 1 ? "" : "s"}\nReacha
 const NOTHING_AFTER = 3
 export const LINE_NEW_SPOT = "Pinch a new spot"
 export const LINE_LOOKING = "Looking..."
-export const LINE_NO_ROUTE = "Not reachable\nThis is not a\nsafety check"
+export const LINE_NO_ROUTE = "No route found\nThis is not a\nsafety check"
 export const LINE_FROM_FLOOR = "Within reach\nfrom the floor"
 export const LINE_MOVE = "Move this away"
 export const LINE_MOVED = "Moved away"

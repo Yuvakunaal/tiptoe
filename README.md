@@ -1,6 +1,6 @@
 # Tiptoe
 
-A Specs Lens for parents of toddlers aged 18 months to 3 years. It draws a **climb map** of your
+A Specs Lens for parents of toddlers aged 12 to 36 months. It draws a **climb map** of your
 room: every surface the glasses found that a child of the chosen age could climb onto, and the
 way up to each. A second mode, **Check an item**, answers whether a child could reach one spot.
 
@@ -20,31 +20,48 @@ The design brief is in [devpost/design-brief.md](devpost/design-brief.md).
 4. Look around, including the floor. A click is a pinch. WASD moves, Q and E go down and up,
    right-drag or hold Shift to look around.
 
+## The panel
+
+One panel sits in the top-left corner of your view and stays there as you turn. It holds:
+
+- the answer, in large text;
+- four age buttons, **12, 18, 24 and 36 months** (18 is chosen at the start);
+- one button, "Check an item" or "Back to map";
+- in Check an item, the reason for the answer on one or two cards.
+
+The minus button shrinks the panel to a small gear with the answer in a few words under it.
+Pinch the gear to open the panel again.
+
 ## The climb map
 
-The map is the main mode. It opens once the Lens has seen the floor and something to climb.
+The map is the main mode. It opens once the Lens has seen the floor.
 
-1. Look around, including the floor. The heading reads "Can climb onto N surfaces".
-2. Pick 18, 24 or 36 months on the slider.
+1. Look around, including the floor. The panel reads "N surfaces, Reachable by climbing".
+2. Pinch an age. The map is drawn again for that age.
 3. Footprints start at one spot on the floor in front of you and branch like a tree. From the end
-   of a branch, an arc and two hands go up onto each surface.
+   of a branch, an arc and two hands go up onto each surface, and a numbered badge counts the steps.
 4. Each surface has an outline tinted by level: teal for one climb, amber for two, pink for three
    or more.
-5. Look at a surface to read "child reaches N cm": its height plus the child's reach.
+5. Look at a surface to read "climbs N cm (can manage M)" and "child reaches N cm", which is its
+   height plus the child's reach. That climb stands out and the others dim.
 6. Pinch a footprint on furniture, then "Move this away". The map is drawn again without that
-   surface. Pinch the dimmed surface to bring it back.
+   surface, which keeps a faint outline with a **"Moved away"** tag. Pinch the tag or the surface
+   to bring it back.
 
 ## Check an item
 
-1. Press "Check an item". The map hides and the Lens reads "Pinch a spot".
+1. Press "Check an item". The map hides and the panel reads "Pinch a spot".
 2. Pinch a spot on any surface or wall. "Looking..." shows while the scan round it is still
    filling in.
-3. Footprints walk to the item, a dotted line marking it. A climb shows an arc from each level to
-   the next, with both hands on the edge, and reads "Reachable by climbing: N step(s)." An item
-   reachable without climbing reads "Within reach from the floor." Otherwise: "Not reachable.
-   This is not a safety check": it only knows what you have scanned.
-4. Change the age, move furniture away, or pinch the item to hide it somewhere else.
-5. Press "Back to map".
+3. Footprints walk to the item, with a dotted line up to it. A climb shows an arc from each level
+   to the next, with both hands on the edge. The panel reads one of:
+   - "N steps, Reachable by climbing";
+   - "Within reach from the floor";
+   - "No route found, This is not a safety check". It only knows what you have scanned.
+4. The cards show "Item height" beside "Child reaches". Where there is no spot to stand by the
+   item, one card says so and gives the item's height.
+5. Change the age, move furniture away, or pinch the item to hide it somewhere else.
+6. Press "Back to map".
 
 ## What is simulated
 
@@ -60,6 +77,7 @@ The reach and step numbers below are **our assumptions, not research**.
 
 | Age | Max step up | Reach |
 |---|---|---|
+| 12 months | 30 cm | 87 cm |
 | 18 months | 45 cm | 95 cm |
 | 24 months | 50 cm | 101 cm |
 | 36 months | 50 cm | 112 cm |
@@ -92,7 +110,7 @@ scan saw. There is usually a wall there, which the scan does not report.
 - A surface scanned late joins the map late, out of level order.
 - Floor footprints behind furniture can look as if they are on it: the display hides nothing
   behind real objects.
-- Neither test room has a surface three climbs up, or one that only some ages can reach.
+- Neither test room has a surface three climbs up.
 
 ## Tests
 
