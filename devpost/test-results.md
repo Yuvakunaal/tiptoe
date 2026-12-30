@@ -361,3 +361,11 @@ All 37 scenarios ran in both rooms, the picture-setting ones included. `m9_point
 
 `devpost/screenshots/` now holds pictures from this run only, 15 per room. The older folders named in
 earlier sections are gone from it (they are still in git history).
+
+## Card wording (2026-12-30)
+
+The card "Nowhere to stand by it" now reads "Out of reach from floor". No test expects either text, and
+none was changed. Unit tests: **47 of 47**. In both rooms these passed first time: `c0_basic_flow`,
+`c2_climb`, `c2_early_pinch`, `c3_age`, `c4_move_restore`, `c4_out_of_view_arrow`, `c5_hide_again`,
+`m5_check`, `m7_corner`, `m8_minimise` and `video_spot`. `m9_pointer` was not rerun. The five Colorful
+Home pictures that show the card were retaken, and it fits.

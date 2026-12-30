@@ -1410,7 +1410,7 @@ export class Tiptoe extends BaseScriptComponent {
     const h = this.itemAboveFloor().h
     const reach = RULES[this.age].reach
     // Low enough, yet not reached from the floor: there is nowhere to stand close enough to it.
-    if (this.route.kind !== "floor" && h <= reach) return `Item ${Math.round(h)} cm up · nowhere to stand by it`
+    if (this.route.kind !== "floor" && h <= reach) return `Item ${Math.round(h)} cm up · out of reach from floor`
     // Never "95 cm up, reach 95" for an item just out of reach.
     const shown = h > reach ? Math.max(Math.round(h), reach + 1) : Math.round(h)
     return `Item ${shown} cm up · child reaches ${reach} cm`
