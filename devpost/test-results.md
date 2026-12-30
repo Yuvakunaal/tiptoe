@@ -344,3 +344,20 @@ Every scenario passed in both rooms, `m9_pointer` 5 of 5 on all 13 controls, exc
 
 In a bright room the panel's background looks pale: the display adds light and cannot darken the room.
 Not tested on a headset.
+
+## Final run on main (2026-12-30)
+
+After "Not reachable" went back to "No route found" (short gear answer too). Lens code otherwise
+unchanged, and no test was changed. Unit tests: **47 of 47**.
+
+All 37 scenarios ran in both rooms, the picture-setting ones included. `m9_pointer` scored 5 of 5 on all
+13 controls in both. No run hung. All passed first time except:
+
+| Room | Scenario | Failure | After |
+|---|---|---|---|
+| Colorful Home | m5_check | "the same surfaces": one surface fewer after Back to map | passed on the next run |
+| Sunlit Room | m5_check | "the same surfaces": one surface more after Back to map | passed on the next run |
+| Sunlit Room | map_shot_12 | "a map" timed out after 10 s: at 12 months nothing there is within a 30 cm step, and the old map appears to have been still clearing when the test looked (cause not proven) | passed on the next run |
+
+`devpost/screenshots/` now holds pictures from this run only, 15 per room. The older folders named in
+earlier sections are gone from it (they are still in git history).
